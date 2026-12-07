@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
@@ -21,7 +22,7 @@ app = FastAPI(title="Finance AI: screener + research agent", version="0.2.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:3000").split(","),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -95,7 +96,11 @@ def _run_scan() -> None:
 
 
 @app.post("/api/scanner/run", status_code=202)
-def scanner_run(bg: BackgroundTasks) -> dict:
+def scanner_run(bg: BackgroundTasks, x_scan_token: str | None = Header(default=None)) -> dict:
+    # ponytail: one shared secret; when SCAN_TOKEN is set (public deploy), only the cron can start a scan
+    token = os.getenv("SCAN_TOKEN")
+    if token and x_scan_token != token:
+        raise HTTPException(status_code=403, detail="Scans run nightly on the public demo")
     if scr_store.R.exists(scr_store.K_LOCK):
         raise HTTPException(status_code=409, detail="Scan already running")
     bg.add_task(_run_scan)

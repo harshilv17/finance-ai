@@ -1,0 +1,28 @@
+# Backend on Render free tier. Frontend: Vercel (root: frontend, env API_URL=https://<this service>.onrender.com).
+services:
+  - type: web
+    name: finance-ai-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL # Neon pooled connection string
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: SCAN_TOKEN # cron sends it as X-Scan-Token to POST /api/scanner/run
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://finance.harshil.co
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: finance-ai-redis
+          property: connectionString
+  - type: keyvalue
+    name: finance-ai-redis
+    plan: free
+    ipAllowList: []
