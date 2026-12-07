@@ -12,7 +12,7 @@ const chg = (v: number | null, label: string) =>
   v == null ? null : (
     <span className={v >= 0 ? "text-accent" : "text-danger"}>
       {v >= 0 ? "+" : ""}
-      {v.toFixed(2)}% <span className="text-neutral-500">{label}</span>
+      {v.toFixed(2)}% <span className="text-muted">{label}</span>
     </span>
   );
 
@@ -31,14 +31,14 @@ export default function StockPage() {
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <Link href="/screener" className="text-sm text-neutral-500 hover:text-accent">
+      <Link href="/screener" className="text-sm text-muted hover:text-brand">
         ← Screener
       </Link>
 
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">{row?.name ?? symbol}</h1>
-          <div className="text-sm text-neutral-500">
+          <div className="text-sm text-muted">
             {symbol} · NSE{row ? ` · ${row.sector} · ${row.marketCap ?? "—"} cap` : ""}
           </div>
         </div>
@@ -54,7 +54,7 @@ export default function StockPage() {
       </header>
 
       {err && (
-        <div className="bg-panel border border-border rounded p-3 text-sm text-neutral-400">
+        <div className="bg-panel border border-border rounded p-3 text-sm text-muted">
           {symbol} is not in tonight&apos;s scan. The research agent still works for any NSE symbol.
         </div>
       )}
@@ -63,7 +63,7 @@ export default function StockPage() {
         <section className="lg:col-span-3 space-y-6">
           {chart && (
             <div className="bg-panel border border-border rounded p-5">
-              <div className="text-xs text-neutral-500 mb-3">Price · 1Y · daily EMAs</div>
+              <div className="text-xs text-muted mb-3">Price · 1Y · daily EMAs</div>
               <PriceChart chart={chart} />
             </div>
           )}

@@ -39,6 +39,9 @@ create table if not exists breadth (d date primary key, data jsonb not null);
 create table if not exists earnings (
     symbol text primary key, dates jsonb not null, fetched_at timestamptz not null default now()
 );
+create table if not exists fundamentals (
+    symbol text primary key, data jsonb not null, fetched_at timestamptz not null default now()
+);
 """
 
 
@@ -121,6 +124,26 @@ def save_earnings(symbol: str, dates: list[str]) -> None:
 def load_earnings() -> dict[str, list[str]]:
     with db() as c:
         return dict(c.execute("select symbol, dates from earnings").fetchall())
+
+
+# ---------- fundamentals (refreshed weekly; they move with quarterly results) ----------
+
+def stale_fundamentals(symbols: list[str], days: int = 7) -> list[str]:
+    with db() as c:
+        fresh = {r[0] for r in c.execute(
+            "select symbol from fundamentals where fetched_at > now() - make_interval(days => %s)", (days,))}
+    return [s for s in symbols if s not in fresh]
+
+
+def save_fundamentals(symbol: str, data: dict) -> None:
+    with db() as c:
+        c.execute("""insert into fundamentals (symbol, data) values (%s, %s) on conflict (symbol) do update
+                     set data=excluded.data, fetched_at=now()""", (symbol, json.dumps(data)))
+
+
+def load_fundamentals() -> dict[str, dict]:
+    with db() as c:
+        return {s: d for s, d in c.execute("select symbol, data from fundamentals")}
 
 
 # ---------- snapshot + breadth ----------

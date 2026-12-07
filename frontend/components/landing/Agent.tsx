@@ -56,7 +56,7 @@ export default function Agent() {
         whileInView="show"
         viewport={{ once: true, margin: "-120px" }}
         variants={{ show: { transition: { staggerChildren: 0.28 } } }}
-        className="rounded-2xl border border-border bg-[#0A0817] p-6 font-mono text-[13px] shadow-[0_40px_120px_-50px_rgba(255,178,36,0.35)]"
+        className="rounded-2xl border border-border bg-[#0E0E0D] p-6 font-mono text-[13px] shadow-[0_30px_80px_-50px_rgba(0,0,0,0.8)]"
       >
         <div className="flex gap-1.5 mb-5">
           <i className="h-3 w-3 rounded-full bg-danger/70" />

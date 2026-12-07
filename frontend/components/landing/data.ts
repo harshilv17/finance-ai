@@ -42,9 +42,9 @@ export function useSummary() {
 export const fmtPct = (v: number | null) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`);
 
 export function heat(chg: number | null): string {
-  if (chg == null) return "rgba(138,132,163,0.18)";
+  if (chg == null) return "rgba(143,139,132,0.16)";
   const a = Math.min(Math.abs(chg) / 4, 1) * 0.85 + 0.15;
-  return chg >= 0 ? `rgba(91,227,168,${a})` : `rgba(255,107,91,${a})`;
+  return chg >= 0 ? `rgba(63,191,138,${a})` : `rgba(226,97,79,${a})`;
 }
 
 export const PLACEHOLDER: Stock[] = Array.from({ length: 750 }, (_, i) => ({

@@ -4,22 +4,22 @@
 
 html,
 body {
-  background: #0e0b1f;
-  color: #ede8f5;
+  background: #121212;
+  color: #ece9e3;
   font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
 }
 
 * {
-  border-color: #2a2447;
+  border-color: #2c2b29;
 }
 
 ::selection {
-  background: #ffb224;
-  color: #0e0b1f;
+  background: #f0a73a;
+  color: #121212;
 }
 
 :focus-visible {
-  outline: 2px solid #ffb224;
+  outline: 2px solid #f0a73a;
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -47,7 +47,7 @@ body {
 }
 
 .grain {
-  background-image: radial-gradient(rgba(237, 232, 245, 0.06) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(236, 233, 227, 0.05) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 

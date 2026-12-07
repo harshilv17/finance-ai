@@ -15,7 +15,7 @@ const RULES: Record<string, string> = {
 function Stat({ label, value, good }: { label: string; value: string; good?: boolean | null }) {
   return (
     <div className="bg-bg border border-border rounded p-3">
-      <div className="text-xs text-neutral-500">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
       <div className={`text-base mt-1 font-medium ${good == null ? "" : good ? "text-accent" : "text-danger"}`}>{value}</div>
     </div>
   );
@@ -26,8 +26,8 @@ export default function Technicals({ t }: { t: Row }) {
   return (
     <div className="space-y-4">
       <div className="flex items-baseline justify-between">
-        <div className="text-xs text-neutral-500">Technicals · screener scan {t.candleDate}</div>
-        <a href="/screener" className="text-xs text-accent">Open screener →</a>
+        <div className="text-xs text-muted">Technicals · screener scan {t.candleDate}</div>
+        <a href="/screener" className="text-xs text-brand">Open screener →</a>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -47,33 +47,48 @@ export default function Technicals({ t }: { t: Row }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
         <div className="bg-bg border border-border rounded p-3">
-          <div className="text-xs text-neutral-500 mb-2">Trend template</div>
+          <div className="text-xs text-muted mb-2">Trend template</div>
           <ul className="space-y-1">
             {Object.entries(t.stage2Rules).map(([k, v]) => (
               <li key={k} className="flex justify-between">
-                <span className="text-neutral-400">{RULES[k] ?? k}</span>
+                <span className="text-muted">{RULES[k] ?? k}</span>
                 <span className={v ? "text-accent" : "text-danger"}>{v ? "✓" : "✗"}</span>
               </li>
             ))}
           </ul>
         </div>
         <div className="bg-bg border border-border rounded p-3">
-          <div className="text-xs text-neutral-500 mb-2">
+          <div className="text-xs text-muted mb-2">
             Daily pivots · zone {t.dailyZone}
           </div>
           <div className="grid grid-cols-5 text-center tabular-nums">
             {(["s2", "s1", "pp", "r1", "r2"] as const).map((k) => (
               <div key={k}>
-                <div className="text-xs text-neutral-500 uppercase">{k}</div>
+                <div className="text-xs text-muted uppercase">{k}</div>
                 <div>{p[k]}</div>
               </div>
             ))}
           </div>
-          <div className="text-xs text-neutral-500 mt-3">
+          <div className="text-xs text-muted mt-3">
             RS vs Nifty: 5d {t.rs5 ?? "—"} · 20d {t.rs20 ?? "—"} · 50d {t.rs50 ?? "—"} pts · 52w-high dist {t.w52HighDist}%
           </div>
         </div>
       </div>
+      {t.pe !== undefined && (
+        <div>
+          <div className="text-xs text-muted mb-2">Fundamentals · refreshed weekly</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Stat label="Market cap" value={t.mcapCr == null ? "—" : `₹${Math.round(t.mcapCr).toLocaleString("en-IN")} Cr`} />
+            <Stat label="P/E" value={t.pe?.toFixed(1) ?? "—"} />
+            <Stat label="P/B" value={t.pb?.toFixed(1) ?? "—"} />
+            <Stat label="ROE" value={t.roe == null ? "—" : `${t.roe.toFixed(1)}%`} good={t.roe == null ? null : t.roe >= 15} />
+            <Stat label="Operating margin" value={t.opm == null ? "—" : `${t.opm.toFixed(1)}%`} />
+            <Stat label="Sales growth (YoY)" value={t.revG == null ? "—" : `${t.revG.toFixed(1)}%`} good={t.revG == null ? null : t.revG >= 0} />
+            <Stat label="Profit growth (YoY)" value={t.epsG == null ? "—" : `${t.epsG.toFixed(1)}%`} good={t.epsG == null ? null : t.epsG >= 0} />
+            <Stat label="Debt / equity" value={t.de == null ? "—" : `${t.de.toFixed(0)}%`} good={t.de == null ? null : t.de < 100} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

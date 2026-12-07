@@ -24,7 +24,7 @@ const view = (r: Row, tf: TF) =>
     : { aligned: r.wEmaAligned, rsi: r.wRsi, rsiAboveMa: r.wRsiAboveMa, cross: r.wEmaCross, crossN: r.wEmaCrossCandles };
 
 // Each chip is one screen condition. All active chips AND together.
-const FILTERS: { key: string; label: string; hint: string; test: (r: Row, tf: TF) => boolean }[] = [
+const FILTERS: { key: string; label: string; hint: string; fund?: boolean; test: (r: Row, tf: TF) => boolean }[] = [
   { key: "aligned", label: "EMAs aligned", hint: "Close > EMA20 > EMA50 > EMA200", test: (r, tf) => view(r, tf).aligned },
   { key: "converge", label: "EMAs converge", hint: "EMA 10/20/50 within 2% of price", test: (r) => r.emaConverge },
   { key: "stage2", label: "Stage 2", hint: "All 7 trend-template rules pass", test: (r) => r.stage2Pass },
@@ -42,6 +42,25 @@ const FILTERS: { key: string; label: string; hint: string; test: (r: Row, tf: TF
   { key: "bull", label: "Fresh bull cross", hint: "EMA10 crossed above EMA20 ≤ 5 bars ago", test: (r, tf) => view(r, tf).cross === "bull" && view(r, tf).crossN <= 5 },
   { key: "nr7", label: "NR7", hint: "Narrowest range of last 7 bars", test: (r) => r.nr7 },
   { key: "ipo", label: "IPO stocks", hint: "Listed less than ~1 year", test: (r) => r.ipo },
+  { key: "pe25", fund: true, label: "P/E under 25", hint: "Trailing price to earnings below 25", test: (r) => r.pe != null && r.pe > 0 && r.pe < 25 },
+  { key: "roe15", fund: true, label: "ROE 15%+", hint: "Return on equity at least 15%", test: (r) => (r.roe ?? -1) >= 15 },
+  { key: "lowdebt", fund: true, label: "Low debt", hint: "Debt to equity below 50%", test: (r) => r.de != null && r.de < 50 },
+  { key: "revg", fund: true, label: "Sales growth 15%+", hint: "Revenue up at least 15% year on year", test: (r) => (r.revG ?? -1) >= 15 },
+  { key: "epsg", fund: true, label: "Profit growth 15%+", hint: "Earnings up at least 15% year on year", test: (r) => (r.epsG ?? -1) >= 15 },
+  { key: "div", fund: true, label: "Dividend 1%+", hint: "Dividend yield at least 1%", test: (r) => (r.divY ?? 0) >= 1 },
+];
+
+const FUND_COLS: { key: SortKey; label: string; fmt: (r: Row) => string; good?: (r: Row) => boolean }[] = [
+  { key: "mcapCr", label: "Mcap ₹ Cr", fmt: (r) => (r.mcapCr == null ? "—" : Math.round(r.mcapCr).toLocaleString("en-IN")) },
+  { key: "pe", label: "P/E", fmt: (r) => r.pe?.toFixed(1) ?? "—", good: (r) => r.pe != null && r.pe > 0 && r.pe < 25 },
+  { key: "pb", label: "P/B", fmt: (r) => r.pb?.toFixed(1) ?? "—" },
+  { key: "roe", label: "ROE %", fmt: (r) => r.roe?.toFixed(1) ?? "—", good: (r) => (r.roe ?? 0) >= 15 },
+  { key: "opm", label: "Op. margin %", fmt: (r) => r.opm?.toFixed(1) ?? "—" },
+  { key: "npm", label: "Net margin %", fmt: (r) => r.npm?.toFixed(1) ?? "—" },
+  { key: "revG", label: "Sales growth %", fmt: (r) => r.revG?.toFixed(1) ?? "—", good: (r) => (r.revG ?? 0) >= 15 },
+  { key: "epsG", label: "Profit growth %", fmt: (r) => r.epsG?.toFixed(1) ?? "—", good: (r) => (r.epsG ?? 0) >= 15 },
+  { key: "de", label: "Debt/Equity %", fmt: (r) => r.de?.toFixed(0) ?? "—", good: (r) => r.de != null && r.de < 50 },
+  { key: "divY", label: "Div. yield %", fmt: (r) => r.divY?.toFixed(2) ?? "—" },
 ];
 
 type SortKey = keyof Row;
@@ -108,7 +127,7 @@ function useStored<T>(key: string, init: T): [T, (v: T) => void] {
 
 const pill = (on: boolean) =>
   `px-3 py-1.5 rounded-full text-sm border transition-colors ${
-    on ? "bg-accent/15 border-accent text-accent" : "bg-panel border-border text-neutral-400 hover:text-neutral-200"
+    on ? "bg-brand/15 border-brand text-brand" : "bg-panel border-border text-muted hover:text-paper"
   }`;
 
 function Segment<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
@@ -118,7 +137,7 @@ function Segment<T extends string>({ value, options, onChange }: { value: T; opt
         <button
           key={v}
           onClick={() => onChange(v)}
-          className={`px-3 py-1.5 ${value === v ? "bg-accent text-black font-medium" : "text-neutral-400"}`}
+          className={`px-3 py-1.5 ${value === v ? "bg-brand text-bg font-medium" : "text-muted"}`}
         >
           {label}
         </button>
@@ -139,6 +158,7 @@ export default function ScreenerPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rsRankScore", dir: -1 });
   const [tab, setTab] = useState<"stocks" | "sectors">("stocks");
   const [tf, setTf] = useState<TF>("D");
+  const [mode, setMode] = useState<"tech" | "fund">("tech");
   const [watchOnly, setWatchOnly] = useState(false);
   const [watch, setWatch] = useStored<string[]>("fa:watchlist", []);
   const [saved, setSaved] = useStored<Record<string, Saved>>("fa:filters", {});
@@ -243,9 +263,9 @@ export default function ScreenerPage() {
         <div className="space-y-1">
           <h1 className="font-display text-3xl font-bold tracking-tight">
             Screener <span className="text-accent">·</span>{" "}
-            <span className="text-neutral-500 text-lg font-normal">{snap?.meta.universe ?? "NIFTY TOTAL MARKET"} · EOD</span>
+            <span className="text-muted text-lg font-normal">{snap?.meta.universe ?? "NIFTY TOTAL MARKET"} · EOD</span>
           </h1>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-muted">
             {snap
               ? `Scan of ${snap.meta.scanDate} · ${snap.meta.total} stocks · computed in ${snap.meta.seconds}s`
               : "Nightly batch: ingest → indicators → cross-sectional RS rank → snapshot"}
@@ -253,7 +273,7 @@ export default function ScreenerPage() {
         </div>
         <div className="ml-auto flex items-center gap-3 text-sm">
           {status && (
-            <span className={status.status === "error" ? "text-danger" : "text-neutral-500"}>
+            <span className={status.status === "error" ? "text-danger" : "text-muted"}>
               {running ? status.message : status.status === "error" ? `Last run failed: ${status.message}` : ""}
             </span>
           )}
@@ -261,7 +281,7 @@ export default function ScreenerPage() {
           {process.env.NODE_ENV === "development" && <button
             onClick={onRun}
             disabled={running}
-            className="bg-accent text-black font-medium px-4 py-2 rounded disabled:opacity-50"
+            className="bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50"
           >
             {running ? "Scanning…" : "Run scan"}
           </button>}
@@ -269,7 +289,7 @@ export default function ScreenerPage() {
       </header>
 
       {err && !snap && (
-        <div className="bg-panel border border-border rounded p-4 text-sm text-neutral-400">
+        <div className="bg-panel border border-border rounded p-4 text-sm text-muted">
           No snapshot yet ({err}). Click <b>Run scan</b>. The first run backfills 5 years of prices and results
           dates for ~750 stocks (a few minutes).
         </div>
@@ -282,6 +302,7 @@ export default function ScreenerPage() {
           <section className="space-y-3">
             <div className="flex flex-wrap gap-2 items-center">
               <Segment value={tab} onChange={setTab} options={[["stocks", "Stocks"], ["sectors", "Sectors"]]} />
+              <Segment value={mode} onChange={setMode} options={[["tech", "Technicals"], ["fund", "Fundamentals"]]} />
               <Segment value={tf} onChange={setTf} options={[["D", "Daily"], ["W", "Weekly"]]} />
               <button onClick={() => setWatchOnly(!watchOnly)} className={pill(watchOnly)}>
                 ★ Watchlist ({watch.length})
@@ -296,7 +317,7 @@ export default function ScreenerPage() {
                   <option key={n}>{n}</option>
                 ))}
               </select>
-              <button onClick={saveFilter} className="text-sm text-neutral-400 hover:text-accent">
+              <button onClick={saveFilter} className="text-sm text-muted hover:text-brand">
                 Save current
               </button>
               {Object.keys(saved).length > 0 && (
@@ -305,27 +326,30 @@ export default function ScreenerPage() {
                     const name = window.prompt(`Delete which filter set?\n${Object.keys(saved).join(", ")}`)?.trim();
                     if (name && saved[name]) setSaved(Object.fromEntries(Object.entries(saved).filter(([k]) => k !== name)));
                   }}
-                  className="text-sm text-neutral-500 hover:text-danger"
+                  className="text-sm text-muted hover:text-danger"
                 >
                   Delete
                 </button>
               )}
-              <button onClick={copyTickers} title="Comma-separated NSE:SYMBOL list, pastes into a TradingView watchlist" className="ml-auto text-sm text-neutral-400 hover:text-accent">
+              <button onClick={copyTickers} title="Comma-separated NSE:SYMBOL list, pastes into a TradingView watchlist" className="ml-auto text-sm text-muted hover:text-brand">
                 {copied ? "Copied ✓" : "Copy tickers"}
               </button>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {FILTERS.map((f) => (
-                <button key={f.key} title={f.hint} onClick={() => toggle(f.key)} className={pill(active.has(f.key))}>
-                  {f.label}
-                </button>
-              ))}
-              {active.size > 0 && (
-                <button onClick={() => setActive(new Set())} className="px-3 py-1.5 text-sm text-neutral-500 underline">
-                  clear
-                </button>
-              )}
-            </div>
+            {[false, true].map((fund) => (
+              <div key={String(fund)} className="flex flex-wrap gap-2 items-center">
+                <span className="w-24 shrink-0 text-xs text-muted">{fund ? "Fundamentals" : "Technicals"}</span>
+                {FILTERS.filter((f) => !!f.fund === fund).map((f) => (
+                  <button key={f.key} title={f.hint} onClick={() => toggle(f.key)} className={pill(active.has(f.key))}>
+                    {f.label}
+                  </button>
+                ))}
+                {fund && active.size > 0 && (
+                  <button onClick={() => setActive(new Set())} className="px-3 py-1.5 text-sm text-muted underline">
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            ))}
             <div className="flex flex-wrap gap-2 items-center">
               <input
                 value={q}
@@ -343,14 +367,55 @@ export default function ScreenerPage() {
                   <option key={s}>{s}</option>
                 ))}
               </select>
-              <span className="text-sm text-neutral-500 ml-auto">
+              <span className="text-sm text-muted ml-auto">
                 {rows.length} of {snap.rows.length} · {cap === "all" ? "all caps" : `${cap} cap`} ·{" "}
                 {tf === "D" ? "daily" : "weekly"}
               </span>
             </div>
           </section>
 
-          {tab === "sectors" ? (
+          {tab === "stocks" && mode === "fund" ? (
+            <div className="overflow-x-auto border border-border rounded">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="bg-panel text-muted text-xs">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Symbol</th>
+                    <th className="px-3 py-2 text-right">Close</th>
+                    <th className="px-3 py-2 text-right">1D %</th>
+                    {FUND_COLS.map((c) => (
+                      <th
+                        key={c.key}
+                        onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? ((-s.dir) as 1 | -1) : -1 }))}
+                        className="px-3 py-2 text-right cursor-pointer select-none whitespace-nowrap"
+                      >
+                        {c.label}
+                        {sort.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.symbol} className="border-t border-border hover:bg-panel/70">
+                      <td className="px-3 py-2">
+                        <Link href={`/stock/${r.symbol}`} className="font-medium hover:text-brand">{r.symbol}</Link>
+                        <div className="text-xs text-muted truncate max-w-[220px]">{r.sector} · {r.marketCap ?? "—"}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right">{r.currentClose.toLocaleString("en-IN")}</td>
+                      <td className={`px-3 py-2 text-right ${tone(r.chg1d)}`}>{pct(r.chg1d)}</td>
+                      {FUND_COLS.map((c) => (
+                        <td key={c.key} className={`px-3 py-2 text-right ${c.good?.(r) ? "text-accent" : ""}`}>{c.fmt(r)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {rows.length === 0 && <div className="p-6 text-center text-muted">No stocks match these filters.</div>}
+              {snap.rows.every((r) => r.pe == null) && (
+                <div className="p-6 text-center text-muted">Fundamentals arrive with the next daily scan.</div>
+              )}
+            </div>
+          ) : tab === "sectors" ? (
             <Sectors
               rows={rows}
               onPick={(s) => {
@@ -361,7 +426,7 @@ export default function ScreenerPage() {
           ) : (
             <div className="overflow-x-auto border border-border rounded">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-panel text-neutral-500 text-xs">
+                <thead className="bg-panel text-muted text-xs">
                   <tr>
                     <th className="px-2 py-2" />
                     {COLS.map((c) => (
@@ -391,16 +456,16 @@ export default function ScreenerPage() {
                           <button
                             onClick={() => toggleWatch(r.symbol)}
                             aria-label={`${watch.includes(r.symbol) ? "Remove" : "Add"} ${r.symbol} ${watch.includes(r.symbol) ? "from" : "to"} watchlist`}
-                            className={watch.includes(r.symbol) ? "text-accent" : "text-neutral-600 hover:text-neutral-300"}
+                            className={watch.includes(r.symbol) ? "text-accent" : "text-muted/60 hover:text-paper/90"}
                           >
                             {watch.includes(r.symbol) ? "★" : "☆"}
                           </button>
                         </td>
                         <td className="px-3 py-2">
-                          <Link href={`/stock/${r.symbol}`} className="font-medium hover:text-accent">
+                          <Link href={`/stock/${r.symbol}`} className="font-medium hover:text-brand">
                             {r.symbol}
                           </Link>
-                          <div className="text-xs text-neutral-500 truncate max-w-[220px]">
+                          <div className="text-xs text-muted truncate max-w-[220px]">
                             {r.sector} · {r.marketCap ?? "—"}
                           </div>
                         </td>
@@ -409,7 +474,7 @@ export default function ScreenerPage() {
                         <td className={`px-3 py-2 text-right ${tone(r.chg1w)}`}>{pct(r.chg1w)}</td>
                         <td className={`px-3 py-2 text-right ${tone(r.chg1m)}`}>{pct(r.chg1m)}</td>
                         <td className="px-3 py-2 text-right">
-                          <span className={v.rsiAboveMa ? "text-accent" : "text-neutral-400"}>{v.rsi?.toFixed(0) ?? "—"}</span>
+                          <span className={v.rsiAboveMa ? "text-accent" : "text-muted"}>{v.rsi?.toFixed(0) ?? "—"}</span>
                         </td>
                         <td className={`px-3 py-2 text-right ${(r.volRatio ?? 0) >= 2 ? "text-accent font-medium" : ""}`}>
                           {r.volRatio?.toFixed(1) ?? "—"}
@@ -418,30 +483,30 @@ export default function ScreenerPage() {
                           const dist = tf === "D" ? r.emaDistPct : r.wEmaDistPct;
                           return <td className={`px-3 py-2 text-right ${tone(dist)}`}>{pct(dist)}</td>;
                         })()}
-                        <td className="px-3 py-2 text-right text-neutral-400">{r.w52HighDist?.toFixed(1) ?? "—"}</td>
+                        <td className="px-3 py-2 text-right text-muted">{r.w52HighDist?.toFixed(1) ?? "—"}</td>
                         <td className="px-3 py-2 text-right whitespace-nowrap">
                           <Tier t={r.rsTier} />
-                          <span className="text-neutral-500 ml-1">
+                          <span className="text-muted ml-1">
                             {r.rsRankScore?.toFixed(0) ?? "—"}
                             {r.rsRankTrend === "up" ? "▲" : r.rsRankTrend === "down" ? "▼" : ""}
                           </span>
                         </td>
-                        <td className={`px-3 py-2 text-right ${r.stage2Pass ? "text-accent font-medium" : "text-neutral-400"}`}>
+                        <td className={`px-3 py-2 text-right ${r.stage2Pass ? "text-accent font-medium" : "text-muted"}`}>
                           {r.stage2Score}/7
                         </td>
-                        <td className={`px-3 py-2 text-right ${r.accumulationPass ? "text-accent font-medium" : "text-neutral-400"}`}>
+                        <td className={`px-3 py-2 text-right ${r.accumulationPass ? "text-accent font-medium" : "text-muted"}`}>
                           {r.accumulationScore}/5
                         </td>
-                        <td className="px-3 py-2 whitespace-nowrap text-neutral-400">{day(r.lastEarn)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">{day(r.lastEarn)}</td>
                         <td className={`px-3 py-2 text-right ${tone(r.ePrePct)}`}>{pct(r.ePrePct)}</td>
                         <td className={`px-3 py-2 text-right ${tone(r.eDayPct)}`}>{pct(r.eDayPct)}</td>
                         <td className={`px-3 py-2 text-right ${tone(r.ePostPct)}`}>{pct(r.ePostPct)}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-neutral-400">{day(r.nextEarn)}</td>
-                        <td className="px-3 py-2 whitespace-nowrap text-neutral-400">
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">{day(r.nextEarn)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">
                           {(r.rsHist ?? []).map((x, i, a) => (
-                            <span key={i} className={i === a.length - 1 ? "text-neutral-100 font-medium" : ""}>
+                            <span key={i} className={i === a.length - 1 ? "text-paper font-medium" : ""}>
                               {x ?? "?"}
-                              {i < a.length - 1 && <span className="text-neutral-600"> → </span>}
+                              {i < a.length - 1 && <span className="text-muted/60"> → </span>}
                             </span>
                           ))}
                         </td>
@@ -461,10 +526,10 @@ export default function ScreenerPage() {
                   })}
                 </tbody>
               </table>
-              {rows.length === 0 && <div className="p-6 text-center text-neutral-500">No stocks match these filters.</div>}
+              {rows.length === 0 && <div className="p-6 text-center text-muted">No stocks match these filters.</div>}
             </div>
           )}
-          <p className="text-xs text-neutral-600">
+          <p className="text-xs text-muted/60">
             Daily bars and results dates via yfinance. RS = return vs Nifty 50 over 5/20/50 days, percentile-ranked
             across the universe. Education only, not investment advice.
           </p>
@@ -499,11 +564,11 @@ function Sectors({ rows, onPick }: { rows: Row[]; onPick: (sector: string) => vo
       .sort((a, b) => (b.rs ?? 0) - (a.rs ?? 0));
   }, [rows]);
 
-  if (!data.length) return <div className="p-6 text-center text-neutral-500">No stocks match these filters.</div>;
+  if (!data.length) return <div className="p-6 text-center text-muted">No stocks match these filters.</div>;
   return (
     <div className="overflow-x-auto border border-border rounded">
       <table className="w-full text-sm tabular-nums">
-        <thead className="bg-panel text-neutral-500 text-xs text-right">
+        <thead className="bg-panel text-muted text-xs text-right">
           <tr>
             <th className="px-3 py-2 text-left">Sector</th>
             <th className="px-3 py-2">Stocks</th>
@@ -520,11 +585,11 @@ function Sectors({ rows, onPick }: { rows: Row[]; onPick: (sector: string) => vo
           {data.map((s) => (
             <tr key={s.sector} className="border-t border-border hover:bg-panel/70">
               <td className="px-3 py-2 text-left">
-                <button onClick={() => onPick(s.sector)} className="font-medium hover:text-accent">
+                <button onClick={() => onPick(s.sector)} className="font-medium hover:text-brand">
                   {s.sector}
                 </button>
               </td>
-              <td className="px-3 py-2 text-neutral-400">{s.n}</td>
+              <td className="px-3 py-2 text-muted">{s.n}</td>
               <td className={`px-3 py-2 ${tone(s.d1)}`}>{pct(s.d1)}</td>
               <td className={`px-3 py-2 ${tone(s.w1)}`}>{pct(s.w1)}</td>
               <td className={`px-3 py-2 ${tone(s.m1)}`}>{pct(s.m1)}</td>
@@ -541,7 +606,7 @@ function Sectors({ rows, onPick }: { rows: Row[]; onPick: (sector: string) => vo
 }
 
 function Tier({ t }: { t: Row["rsTier"] }) {
-  const c = { A: "bg-accent text-black", B: "bg-accent/30 text-accent", C: "bg-neutral-700 text-neutral-300", D: "bg-danger/20 text-danger" };
+  const c = { A: "bg-accent text-bg", B: "bg-accent/30 text-accent", C: "bg-border text-paper/90", D: "bg-danger/20 text-danger" };
   if (!t) return <span>—</span>;
   return <span className={`inline-block w-5 text-center rounded text-xs font-bold ${c[t]}`}>{t}</span>;
 }
@@ -550,7 +615,7 @@ function Badge({ children, on }: { children: React.ReactNode; on?: boolean }) {
   return (
     <span
       className={`text-[11px] px-1.5 py-0.5 rounded border ${
-        on ? "border-accent/50 text-accent" : "border-border text-neutral-400"
+        on ? "border-accent/50 text-accent" : "border-border text-muted"
       }`}
     >
       {children}
@@ -565,7 +630,7 @@ function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: Cap; se
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-3">
-        <div className="text-xs text-neutral-500">Market health · {last.date}</div>
+        <div className="text-xs text-muted">Market health · {last.date}</div>
         <div className="ml-auto">
           <Segment value={cap} onChange={setCap} options={CAPS.map((c) => [c, c === "all" ? "All" : c])} />
         </div>
@@ -576,7 +641,7 @@ function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: Cap; se
           const d = v != null && weekAgo[key] != null ? v - (weekAgo[key] as number) : null;
           return (
             <div key={key} className="bg-panel border border-border rounded p-3">
-              <div className="text-xs text-neutral-500">{label}</div>
+              <div className="text-xs text-muted">{label}</div>
               <div className="flex items-baseline gap-2 mt-1">
                 <div className="text-xl font-semibold tabular-nums">
                   {v == null ? "—" : `${v}${unit}`}
@@ -587,7 +652,7 @@ function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: Cap; se
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={series.slice(-120)}>
                     <YAxis hide domain={["auto", "auto"]} />
-                    <Line type="monotone" dataKey={key} stroke="#10b981" strokeWidth={1.5} dot={false} isAnimationActive={false} />
+                    <Line type="monotone" dataKey={key} stroke="#F0A73A" strokeWidth={1.5} dot={false} isAnimationActive={false} />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

@@ -22,7 +22,6 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
   const date = data ? new Date(data.meta.scanDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null;
   return (
     <section className="relative min-h-[calc(100vh-4rem)] grain overflow-hidden">
-      <div className="pointer-events-none absolute -top-40 right-[-10%] h-[620px] w-[620px] rounded-full bg-brand/10 blur-[120px]" />
       <div className="max-w-[1400px] mx-auto px-5 pt-16 lg:pt-24 pb-16 grid lg:grid-cols-[1.3fr_1fr] gap-12 items-center">
         <div>
           <motion.p
@@ -72,7 +71,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
           animate={{ opacity: 1, rotateX: 0, y: 0 }}
           transition={{ duration: 1.1, ease, delay: 0.2 }}
           style={{ transformPerspective: 1200 }}
-          className="rounded-2xl border border-border bg-panel/70 p-4 sm:p-5 shadow-[0_40px_120px_-40px_rgba(255,178,36,0.25)]"
+          className="rounded-2xl border border-border bg-panel/70 p-4 sm:p-5 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)]"
         >
           <div className="flex items-center justify-between font-mono text-[11px] text-muted mb-3">
             <span>{data ? `${data.stocks.length} stocks · 1-day change` : "750 stocks"}</span>

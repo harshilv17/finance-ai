@@ -59,7 +59,7 @@ export default function IdeasPage() {
       <header className="flex items-center gap-4">
         <div>
           <h1 className="font-display text-3xl font-bold tracking-tight">Idea engine</h1>
-          <p className="text-sm text-neutral-500">
+          <p className="text-sm text-muted">
             Shortlists the strongest setups from the latest scan, pulls fundamentals and news for each, then ranks
             them against market breadth.
           </p>
@@ -67,7 +67,7 @@ export default function IdeasPage() {
         <button
           onClick={run}
           disabled={running}
-          className="ml-auto shrink-0 whitespace-nowrap bg-accent text-black font-medium px-4 py-2 rounded text-sm disabled:opacity-50"
+          className="ml-auto shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
         >
           {running ? "Researching…" : ideas ? "Re-run" : "Find stocks"}
         </button>
@@ -78,49 +78,49 @@ export default function IdeasPage() {
       {ideas && (
         <section className="space-y-3">
           {ideas.market && (
-            <div className="bg-panel border border-border rounded p-4 text-sm text-neutral-300">
+            <div className="bg-panel border border-border rounded p-4 text-sm text-paper/90">
               <span className="text-xs text-accent mr-2">Market</span>
               {ideas.market}
             </div>
           )}
           {ideas.picks.length === 0 && (
-            <div className="text-sm text-neutral-500">No shortlisted stock had fundamentals to back the setup.</div>
+            <div className="text-sm text-muted">No shortlisted stock had fundamentals to back the setup.</div>
           )}
           {ideas.picks.map((p, i) => (
             <div key={p.symbol} className="bg-panel border border-border rounded p-4 space-y-2 text-sm">
               <div className="flex items-baseline gap-3">
-                <span className="text-neutral-500 tabular-nums">{i + 1}</span>
-                <Link href={`/stock/${p.symbol}`} className="text-lg font-semibold hover:text-accent">
+                <span className="text-muted tabular-nums">{i + 1}</span>
+                <Link href={`/stock/${p.symbol}`} className="text-lg font-semibold hover:text-brand">
                   {p.symbol}
                 </Link>
-                <span className="text-neutral-500">{cands.find((c) => c.symbol === p.symbol)?.name}</span>
+                <span className="text-muted">{cands.find((c) => c.symbol === p.symbol)?.name}</span>
                 <span className="ml-auto text-xs border border-border rounded px-2 py-0.5">
                   {p.conviction} conviction
                 </span>
               </div>
-              <p className="text-neutral-200 leading-relaxed">{p.thesis}</p>
+              <p className="text-paper leading-relaxed">{p.thesis}</p>
               {p.catalyst && (
-                <p className="text-neutral-400">
+                <p className="text-muted">
                   <span className="text-accent">Catalyst:</span> {p.catalyst}
                 </p>
               )}
-              <p className="text-neutral-400">
+              <p className="text-muted">
                 <span className="text-danger">Risk:</span> {p.risk}
               </p>
             </div>
           ))}
-          <p className="text-xs text-neutral-500">Education only. Not investment advice.</p>
+          <p className="text-xs text-muted">Education only. Not investment advice.</p>
         </section>
       )}
 
       {cands.length > 0 && (
         <section className="bg-panel border border-border rounded p-4">
-          <div className="text-xs text-neutral-500 mb-3">
+          <div className="text-xs text-muted mb-3">
             Shortlist · scan {scanDate}
             {running && !ideas && <span className="ml-2 animate-pulse">researching…</span>}
           </div>
           <table className="w-full text-sm tabular-nums">
-            <thead className="text-xs text-neutral-500 text-right">
+            <thead className="text-xs text-muted text-right">
               <tr>
                 <th className="text-left font-normal py-1">Stock</th>
                 <th className="text-left font-normal">Sector</th>
@@ -135,15 +135,15 @@ export default function IdeasPage() {
               {cands.map((c) => (
                 <tr key={c.symbol} className="border-t border-border">
                   <td className="text-left py-1.5">
-                    <span className={c.ok === undefined ? "text-neutral-500" : c.ok ? "text-accent" : "text-danger"}>
+                    <span className={c.ok === undefined ? "text-muted" : c.ok ? "text-accent" : "text-danger"}>
                       {c.ok === undefined ? "…" : c.ok ? "✓" : "✗"}
                     </span>{" "}
-                    <Link href={`/stock/${c.symbol}`} className="font-medium hover:text-accent">
+                    <Link href={`/stock/${c.symbol}`} className="font-medium hover:text-brand">
                       {c.symbol}
                     </Link>
                     {c.breakoutPass && <span className="ml-2 text-xs text-accent">breakout</span>}
                   </td>
-                  <td className="text-left text-neutral-400">{c.sector}</td>
+                  <td className="text-left text-muted">{c.sector}</td>
                   <td>{c.currentClose.toLocaleString("en-IN")}</td>
                   <td className={(c.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}>{c.chg1d?.toFixed(2) ?? "—"}</td>
                   <td>{c.rsRankScore ?? "—"}</td>

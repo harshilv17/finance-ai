@@ -105,6 +105,43 @@ def _earnings_dates(sym: str) -> list[str] | None:
     return sorted({x.date().isoformat() for x in df.index.tz_convert("Asia/Kolkata")})
 
 
+FUND_KEYS = {  # row field -> tools._ratios key
+    "mcapCr": "marketCapCr", "pe": "trailingPE", "pb": "priceToBook", "roe": "roePct",
+    "opm": "operatingMarginPct", "npm": "profitMarginPct", "revG": "revenueGrowthYoYPct",
+    "epsG": "earningsGrowthYoYPct", "de": "debtToEquityPct", "divY": "dividendYieldPct",
+}
+
+
+def _fundamentals(sym: str) -> dict | None:
+    """Key ratios from Yahoo. None = fetch failed, retry next scan."""
+    from app.research.tools import _ratios  # ponytail: same ratio math the research agent uses
+    try:
+        info = yf.Ticker(f"{sym}.NS").info or {}
+    except Exception as e:
+        log.warning("fundamentals %s: %s", sym, e)
+        return None
+    r = _ratios(info)
+    return {k: r.get(v) for k, v in FUND_KEYS.items()}
+
+
+def ingest_fundamentals(symbols: list[str], progress) -> None:
+    """Same pacing as results dates: weekly refresh, 2 threads, stop after 10 straight failures."""
+    stale = store.stale_fundamentals(symbols)
+    ex, fails = ThreadPoolExecutor(2), 0
+    try:
+        for i, (sym, data) in enumerate(zip(stale, ex.map(_fundamentals, stale)), 1):
+            fails = 0 if data is not None else fails + 1
+            if fails >= 10:
+                log.warning("fundamentals: rate limited, %d symbols left for the next scan", len(stale) - i)
+                break
+            if data is not None:
+                store.save_fundamentals(sym, data)
+            if i % 25 == 0 or i == len(stale):
+                progress(i, len(stale))
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+
+
 def ingest_earnings(symbols: list[str], progress) -> None:
     """Refresh results dates weekly; they only change once a quarter."""
     stale = store.stale_earnings(symbols)
@@ -147,12 +184,20 @@ def run() -> dict:
         ingest_earnings(list(universe), lambda i, n: status(
             status="running", stage="earnings", done=i, total=n, message=f"Fetching results dates {i}/{n}"))
 
+        ingest_fundamentals(list(universe), lambda i, n: status(
+            status="running", stage="fundamentals", done=i, total=n, message=f"Fetching fundamentals {i}/{n}"))
+
         status(status="running", stage="compute", message="Computing indicators + RS ranks")
         candles = store.load_candles()
         frames = {s: g.set_index("d").drop(columns="symbol") for s, g in candles.groupby("symbol", observed=True)}
         index_close = frames.pop(INDEX_SYMBOL).close
         frames = {s: f for s, f in frames.items() if s in universe}
         snap_rows, breadth = engine.build_snapshot(frames, index_close, universe, earnings=store.load_earnings())
+
+        funds = store.load_fundamentals()
+        empty = dict.fromkeys(FUND_KEYS)
+        for r in snap_rows:
+            r.update(funds.get(r["symbol"], empty))
 
         scan_date = max(r["candleDate"] for r in snap_rows)
         meta = {

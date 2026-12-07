@@ -73,6 +73,17 @@ export type Row = {
   eDayPct: number | null;
   ePostPct: number | null;
   nextEarn: string | null;
+  /** Fundamentals, refreshed weekly. Missing on scans made before they were added. */
+  mcapCr?: number | null;
+  pe?: number | null;
+  pb?: number | null;
+  roe?: number | null;
+  opm?: number | null;
+  npm?: number | null;
+  revG?: number | null;
+  epsG?: number | null;
+  de?: number | null;
+  divY?: number | null;
 };
 
 export type Snapshot = {

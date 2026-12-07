@@ -23,12 +23,12 @@ const LABEL: Record<string, string> = {
 // Minimal markdown: **bold** and "- " bullets. The agent's prompt only asks for those.
 function Report({ text }: { text: string }) {
   return (
-    <div className="space-y-1.5 text-sm leading-relaxed text-neutral-200">
+    <div className="space-y-1.5 text-sm leading-relaxed text-paper">
       {text.split("\n").map((line, i) => {
         const bullet = /^\s*[-*•]\s+/.test(line);
         const parts = line.replace(/^\s*[-*•]\s+/, "").split(/\*\*(.+?)\*\*/g);
         const body = parts.map((p, j) =>
-          j % 2 ? <strong key={j} className="text-white">{p}</strong> : <Fragment key={j}>{p}</Fragment>,
+          j % 2 ? <strong key={j} className="text-paper">{p}</strong> : <Fragment key={j}>{p}</Fragment>,
         );
         if (!line.trim()) return <div key={i} className="h-1" />;
         return bullet ? (
@@ -105,18 +105,18 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
         <ol className="space-y-1 text-sm border-l border-border pl-4">
           {steps.map((s, i) => (
             <li key={i} className="flex items-center gap-2">
-              <span className={s.ok === undefined ? "text-neutral-500 animate-pulse" : s.ok ? "text-accent" : "text-danger"}>
+              <span className={s.ok === undefined ? "text-muted animate-pulse" : s.ok ? "text-accent" : "text-danger"}>
                 {s.ok === undefined ? "…" : s.ok ? "✓" : "✗"}
               </span>
-              <span className="text-neutral-300">{LABEL[s.name] ?? s.name}</span>
+              <span className="text-paper/90">{LABEL[s.name] ?? s.name}</span>
               {s.args.statement && (
-                <span className="text-xs text-neutral-500">
+                <span className="text-xs text-muted">
                   {s.args.statement} · {s.args.period ?? "annual"}
                 </span>
               )}
             </li>
           ))}
-          {running && !report && <li className="text-neutral-500 text-sm animate-pulse">thinking…</li>}
+          {running && !report && <li className="text-muted text-sm animate-pulse">thinking…</li>}
         </ol>
       )}
 
