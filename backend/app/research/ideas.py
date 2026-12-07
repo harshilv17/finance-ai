@@ -99,7 +99,7 @@ async def ideas(n: int = 8) -> AsyncIterator[dict]:
                           {"breadth": get_market_breadth(), "shortlist": data}, default=str)}],
         )
     except AuthenticationError:
-        yield {"type": "error", "message": "Groq API key is invalid or expired. Set GROQ_API_KEY in backend/.env."}
+        yield {"type": "error", "message": "The AI service is unavailable right now. Try again later."}
         return
     try:
         out = json.loads(resp.choices[0].message.content or "")

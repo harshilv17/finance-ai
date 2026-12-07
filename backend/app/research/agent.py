@@ -76,7 +76,7 @@ async def research(symbol: str) -> AsyncIterator[dict]:
                 tools=SCHEMAS, tool_choice="none" if last else "auto",
             )
         except AuthenticationError:
-            yield {"type": "error", "message": "Groq API key is invalid or expired. Set GROQ_API_KEY in backend/.env."}
+            yield {"type": "error", "message": "The AI service is unavailable right now. Try again later."}
             return
         msg = resp.choices[0].message
         if not msg.tool_calls:
