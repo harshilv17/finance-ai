@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "deploy": "API_URL=https://finance-ai-api.onrender.com opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "deploy": "API_URL=https://finance-ai-api-ufh1.onrender.com opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview"
   },
   "dependencies": {
