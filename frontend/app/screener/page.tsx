@@ -2,8 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
-import { healthCheck } from "@/lib/health";
 import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
 import {
   fetchBreadth,
@@ -26,31 +24,30 @@ const view = (r: Row, tf: TF) =>
     : { aligned: r.wEmaAligned, rsi: r.wRsi, rsiAboveMa: r.wRsiAboveMa, cross: r.wEmaCross, crossN: r.wEmaCrossCandles };
 
 // Each chip is one screen condition. All active chips AND together.
-const GROUPS = ["Trend", "Momentum", "Breakouts", "Fundamentals"] as const;
-const FILTERS: { key: string; label: string; hint: string; group: (typeof GROUPS)[number]; test: (r: Row, tf: TF) => boolean }[] = [
-  { key: "aligned", group: "Trend", label: "EMAs aligned", hint: "Close > EMA20 > EMA50 > EMA200", test: (r, tf) => view(r, tf).aligned },
-  { key: "converge", group: "Trend", label: "EMAs converge", hint: "EMA 10/20/50 within 2% of price", test: (r) => r.emaConverge },
-  { key: "stage2", group: "Trend", label: "Stage 2", hint: "All 7 trend-template rules pass", test: (r) => r.stage2Pass },
-  { key: "rsA", group: "Momentum", label: "RS tier A", hint: "Top relative strength vs Nifty 50", test: (r) => r.rsTier === "A" },
-  { key: "rsiMa", group: "Momentum", label: "RSI > MA", hint: "RSI-14 above its 14 EMA", test: (r, tf) => view(r, tf).rsiAboveMa },
-  { key: "rsi60", group: "Momentum", label: "RSI ≥ 60", hint: "Momentum zone", test: (r, tf) => (view(r, tf).rsi ?? 0) >= 60 },
-  { key: "breakout", group: "Breakouts", label: "Breakout", hint: "Closed above 40-bar base on ≥1.5× volume in last 10 bars", test: (r) => r.breakoutPass },
-  { key: "tight", group: "Breakouts", label: "Tight-base breakout", hint: "Breakout from a base ≤ 15% deep", test: (r) => r.isBaseBreakout },
-  { key: "fractal", group: "Breakouts", label: "Fractal breakout", hint: "Today's close crossed the latest Williams fractal high", test: (r) => r.fractalBreakout },
-  { key: "darvas", group: "Breakouts", label: "Darvas breakout", hint: "Today's close crossed the top of a 20-bar Darvas box", test: (r) => r.darvasBreakout },
-  { key: "pivot", group: "Breakouts", label: "Crossed pivot", hint: "Today's close crossed above the daily pivot", test: (r) => r.crossedPivot },
-  { key: "acc", group: "Momentum", label: "Accumulation", hint: "≥ 4 of 5 accumulation signals", test: (r) => r.accumulationPass },
-  { key: "vol", group: "Momentum", label: "Volume ≥ 2×", hint: "Today vs 20-day average", test: (r) => (r.volRatio ?? 0) >= 2 },
-  { key: "near", group: "Trend", label: "Near 52w high", hint: "Within 10% of 52-week high", test: (r) => (r.w52HighDist ?? -99) >= -10 },
-  { key: "bull", group: "Trend", label: "Fresh bull cross", hint: "EMA10 crossed above EMA20 ≤ 5 bars ago", test: (r, tf) => view(r, tf).cross === "bull" && view(r, tf).crossN <= 5 },
-  { key: "nr7", group: "Breakouts", label: "NR7", hint: "Narrowest range of last 7 bars", test: (r) => r.nr7 },
-  { key: "ipo", group: "Breakouts", label: "IPO stocks", hint: "Listed less than ~1 year", test: (r) => r.ipo },
-  { key: "pe25", group: "Fundamentals", label: "P/E under 25", hint: "Trailing price to earnings below 25", test: (r) => r.pe != null && r.pe > 0 && r.pe < 25 },
-  { key: "roe15", group: "Fundamentals", label: "ROE 15%+", hint: "Return on equity at least 15%", test: (r) => (r.roe ?? -1) >= 15 },
-  { key: "lowdebt", group: "Fundamentals", label: "Low debt", hint: "Debt to equity below 50%", test: (r) => r.de != null && r.de < 50 },
-  { key: "revg", group: "Fundamentals", label: "Sales growth 15%+", hint: "Revenue up at least 15% year on year", test: (r) => (r.revG ?? -1) >= 15 },
-  { key: "epsg", group: "Fundamentals", label: "Profit growth 15%+", hint: "Earnings up at least 15% year on year", test: (r) => (r.epsG ?? -1) >= 15 },
-  { key: "div", group: "Fundamentals", label: "Dividend 1%+", hint: "Dividend yield at least 1%", test: (r) => (r.divY ?? 0) >= 1 },
+const FILTERS: { key: string; label: string; hint: string; fund?: boolean; test: (r: Row, tf: TF) => boolean }[] = [
+  { key: "aligned", label: "EMAs aligned", hint: "Close > EMA20 > EMA50 > EMA200", test: (r, tf) => view(r, tf).aligned },
+  { key: "converge", label: "EMAs converge", hint: "EMA 10/20/50 within 2% of price", test: (r) => r.emaConverge },
+  { key: "stage2", label: "Stage 2", hint: "All 7 trend-template rules pass", test: (r) => r.stage2Pass },
+  { key: "rsA", label: "RS tier A", hint: "Top relative strength vs Nifty 50", test: (r) => r.rsTier === "A" },
+  { key: "rsiMa", label: "RSI > MA", hint: "RSI-14 above its 14 EMA", test: (r, tf) => view(r, tf).rsiAboveMa },
+  { key: "rsi60", label: "RSI ≥ 60", hint: "Momentum zone", test: (r, tf) => (view(r, tf).rsi ?? 0) >= 60 },
+  { key: "breakout", label: "Breakout", hint: "Closed above 40-bar base on ≥1.5× volume in last 10 bars", test: (r) => r.breakoutPass },
+  { key: "tight", label: "Tight-base breakout", hint: "Breakout from a base ≤ 15% deep", test: (r) => r.isBaseBreakout },
+  { key: "fractal", label: "Fractal breakout", hint: "Today's close crossed the latest Williams fractal high", test: (r) => r.fractalBreakout },
+  { key: "darvas", label: "Darvas breakout", hint: "Today's close crossed the top of a 20-bar Darvas box", test: (r) => r.darvasBreakout },
+  { key: "pivot", label: "Crossed pivot", hint: "Today's close crossed above the daily pivot", test: (r) => r.crossedPivot },
+  { key: "acc", label: "Accumulation", hint: "≥ 4 of 5 accumulation signals", test: (r) => r.accumulationPass },
+  { key: "vol", label: "Volume ≥ 2×", hint: "Today vs 20-day average", test: (r) => (r.volRatio ?? 0) >= 2 },
+  { key: "near", label: "Near 52w high", hint: "Within 10% of 52-week high", test: (r) => (r.w52HighDist ?? -99) >= -10 },
+  { key: "bull", label: "Fresh bull cross", hint: "EMA10 crossed above EMA20 ≤ 5 bars ago", test: (r, tf) => view(r, tf).cross === "bull" && view(r, tf).crossN <= 5 },
+  { key: "nr7", label: "NR7", hint: "Narrowest range of last 7 bars", test: (r) => r.nr7 },
+  { key: "ipo", label: "IPO stocks", hint: "Listed less than ~1 year", test: (r) => r.ipo },
+  { key: "pe25", fund: true, label: "P/E under 25", hint: "Trailing price to earnings below 25", test: (r) => r.pe != null && r.pe > 0 && r.pe < 25 },
+  { key: "roe15", fund: true, label: "ROE 15%+", hint: "Return on equity at least 15%", test: (r) => (r.roe ?? -1) >= 15 },
+  { key: "lowdebt", fund: true, label: "Low debt", hint: "Debt to equity below 50%", test: (r) => r.de != null && r.de < 50 },
+  { key: "revg", fund: true, label: "Sales growth 15%+", hint: "Revenue up at least 15% year on year", test: (r) => (r.revG ?? -1) >= 15 },
+  { key: "epsg", fund: true, label: "Profit growth 15%+", hint: "Earnings up at least 15% year on year", test: (r) => (r.epsG ?? -1) >= 15 },
+  { key: "div", fund: true, label: "Dividend 1%+", hint: "Dividend yield at least 1%", test: (r) => (r.divY ?? 0) >= 1 },
 ];
 
 const FUND_COLS: { key: SortKey; label: string; fmt: (r: Row) => string; good?: (r: Row) => boolean }[] = [
@@ -67,6 +64,25 @@ const FUND_COLS: { key: SortKey; label: string; fmt: (r: Row) => string; good?: 
 ];
 
 type SortKey = keyof Row;
+const cols = (tf: TF): { key: SortKey; label: string; num?: boolean }[] => [
+  { key: "symbol", label: "Symbol" },
+  { key: "currentClose", label: "Close", num: true },
+  { key: "chg1d", label: "1D %", num: true },
+  { key: "chg1w", label: "1W %", num: true },
+  { key: "chg1m", label: "1M %", num: true },
+  { key: tf === "D" ? "rsi" : "wRsi", label: tf === "D" ? "RSI" : "W-RSI", num: true },
+  { key: "volRatio", label: "Vol ×", num: true },
+  { key: tf === "D" ? "emaDistPct" : "wEmaDistPct", label: tf === "D" ? "Δ EMA20" : "Δ W-EMA20", num: true },
+  { key: "w52HighDist", label: "52wH", num: true },
+  { key: "rsRankScore", label: "RS", num: true },
+  { key: "stage2Score", label: "Stage 2", num: true },
+  { key: "accumulationScore", label: "Acc", num: true },
+  { key: "lastEarn", label: "Last earn." },
+  { key: "ePrePct", label: "−1D %", num: true },
+  { key: "eDayPct", label: "E-day %", num: true },
+  { key: "ePostPct", label: "+1D %", num: true },
+  { key: "nextEarn", label: "Next earn." },
+];
 
 const CAPS = ["all", "Large", "Mid", "Small", "Micro"] as const;
 type Cap = (typeof CAPS)[number];
@@ -147,7 +163,6 @@ export default function ScreenerPage() {
   const [watch, setWatch] = useStored<string[]>("fa:watchlist", []);
   const [saved, setSaved] = useStored<Record<string, Saved>>("fa:filters", {});
   const [copied, setCopied] = useState(false);
-  const [picked, setPicked] = useState<Row | null>(null);
 
   async function load() {
     try {
@@ -177,50 +192,36 @@ export default function ScreenerPage() {
     return () => clearInterval(id);
   }, [status?.status]);
 
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setPicked(null);
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, []);
+  async function onRun() {
+    await runScan();
+    setStatus({ status: "running", message: "Starting…" });
+  }
 
   const sectors = useMemo(
     () => [...new Set((snap?.rows ?? []).map((r) => r.sector).filter(Boolean) as string[])].sort(),
     [snap],
   );
 
-  // Everything except the filter chips: cap, sector, search, watchlist.
-  const base = useMemo(() => {
+  const rows = useMemo(() => {
     if (!snap) return [];
+    const tests = FILTERS.filter((f) => active.has(f.key)).map((f) => f.test);
     const needle = q.trim().toUpperCase();
-    return snap.rows.filter(
+    const out = snap.rows.filter(
       (r) =>
         (cap === "all" || r.marketCap === cap) &&
         (!sector || r.sector === sector) &&
         (!watchOnly || watch.includes(r.symbol)) &&
-        (!needle || r.symbol.includes(needle) || (r.name ?? "").toUpperCase().includes(needle)),
+        (!needle || r.symbol.includes(needle) || (r.name ?? "").toUpperCase().includes(needle)) &&
+        tests.every((t) => t(r, tf)),
     );
-  }, [snap, cap, sector, q, watchOnly, watch]);
-
-  const passing = useMemo(() => {
-    const tests = FILTERS.filter((f) => active.has(f.key)).map((f) => f.test);
-    return base.filter((r) => tests.every((t) => t(r, tf)));
-  }, [base, active, tf]);
-
-  // How many stocks would remain if this filter were switched on too.
-  const counts = useMemo(
-    () => Object.fromEntries(FILTERS.map((f) => [f.key, active.has(f.key) ? passing.length : passing.filter((r) => f.test(r, tf)).length])),
-    [passing, active, tf],
-  );
-
-  const rows = useMemo(() => {
     const { key, dir } = sort;
-    return [...passing].sort((a, b) => {
+    return out.sort((a, b) => {
       const x = a[key] as unknown, y = b[key] as unknown;
       if (x == null) return 1;
       if (y == null) return -1;
       return (x < y ? -1 : x > y ? 1 : 0) * dir;
     });
-  }, [passing, sort]);
+  }, [snap, active, cap, sector, q, sort, tf, watchOnly, watch]);
 
   const toggle = (k: string) =>
     setActive((s) => {
@@ -228,10 +229,8 @@ export default function ScreenerPage() {
       n.has(k) ? n.delete(k) : n.add(k);
       return n;
     });
+
   const toggleWatch = (sym: string) => setWatch(watch.includes(sym) ? watch.filter((s) => s !== sym) : [...watch, sym]);
-  const sortBy = (key: SortKey, num = true) =>
-    setSort((s) => ({ key, dir: s.key === key ? ((-s.dir) as 1 | -1) : num ? -1 : 1 }));
-  const arrow = (key: SortKey) => (sort.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : "");
 
   function saveFilter() {
     const name = window.prompt("Name this filter set")?.trim();
@@ -256,348 +255,287 @@ export default function ScreenerPage() {
   }
 
   const running = status?.status === "running";
-
-  const rail = (
-    <div className="space-y-6">
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder="Search symbol or company"
-        className="w-full bg-panel border border-border rounded-lg px-3 py-2 text-sm outline-none focus:border-brand"
-      />
-      <div className="space-y-2">
-        <Segment value={cap} onChange={setCap} options={CAPS.map((c) => [c, c === "all" ? "All" : c])} />
-        <select
-          value={sector}
-          onChange={(e) => setSector(e.target.value)}
-          className="w-full bg-panel border border-border rounded-lg px-3 py-2 text-sm outline-none"
-        >
-          <option value="">All sectors</option>
-          {sectors.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <div className="flex gap-2">
-          <Segment value={tf} onChange={setTf} options={[["D", "Daily"], ["W", "Weekly"]]} />
-          <button onClick={() => setWatchOnly(!watchOnly)} className={`${pill(watchOnly)} text-xs`}>
-            ★ Watchlist {watch.length}
-          </button>
-        </div>
-      </div>
-
-      {GROUPS.map((g) => (
-        <div key={g}>
-          <div className="text-xs text-muted mb-1.5">{g}</div>
-          <ul className="space-y-0.5">
-            {FILTERS.filter((f) => f.group === g).map((f) => {
-              const on = active.has(f.key);
-              return (
-                <li key={f.key}>
-                  <button
-                    onClick={() => toggle(f.key)}
-                    title={f.hint}
-                    className={`w-full flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm text-left transition-colors ${
-                      on ? "bg-brand/10 text-paper" : "text-paper/80 hover:bg-panel"
-                    }`}
-                  >
-                    <span className={`h-3.5 w-3.5 rounded-[4px] border flex items-center justify-center text-[10px] ${on ? "bg-brand border-brand text-bg" : "border-border"}`}>
-                      {on && "✓"}
-                    </span>
-                    <span className="flex-1">{f.label}</span>
-                    <span className="font-mono text-[11px] text-muted tabular-nums">{snap ? counts[f.key] : ""}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-
-      <div className="space-y-2 border-t border-border pt-4 text-sm">
-        {active.size > 0 && (
-          <button onClick={() => setActive(new Set())} className="block text-brand hover:underline">
-            Clear {active.size} filter{active.size > 1 ? "s" : ""}
-          </button>
-        )}
-        <button onClick={saveFilter} className="block text-muted hover:text-paper">Save this filter set</button>
-        {Object.keys(saved).length > 0 && (
-          <select
-            value=""
-            onChange={(e) => applySaved(e.target.value)}
-            className="w-full bg-panel border border-border rounded-lg px-3 py-2 outline-none"
-          >
-            <option value="">Load a saved set ({Object.keys(saved).length})</option>
-            {Object.keys(saved).map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        )}
-      </div>
-    </div>
-  );
+  const COLS = cols(tf);
 
   return (
-    <main className="max-w-[1600px] mx-auto px-5 py-8">
-      <header className="flex flex-wrap items-end gap-4 mb-6">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">Screener</h1>
-          <p className="text-sm text-muted mt-1">
+    <main className="max-w-[1600px] mx-auto px-4 py-8 space-y-6">
+      <header className="flex flex-wrap items-end gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
+            Screener <span className="text-accent">·</span>{" "}
+            <span className="text-muted text-lg font-normal">{snap?.meta.universe ?? "NIFTY TOTAL MARKET"} · EOD</span>
+          </h1>
+          <p className="text-sm text-muted">
             {snap
-              ? `${snap.meta.total} NSE stocks · scanned after the close on ${day(snap.meta.scanDate)}`
-              : "Loading the latest scan…"}
-            {running && status?.message ? ` · ${status.message}` : ""}
+              ? `Scan of ${snap.meta.scanDate} · ${snap.meta.total} stocks · computed in ${snap.meta.seconds}s`
+              : "Nightly batch: ingest → indicators → cross-sectional RS rank → snapshot"}
           </p>
         </div>
-        {process.env.NODE_ENV === "development" && (
-          <button onClick={async () => { await runScan(); setStatus({ status: "running", message: "Starting…" }); }}
-            disabled={running} className="ml-auto bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50">
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          {status && (
+            <span className={status.status === "error" ? "text-danger" : "text-muted"}>
+              {running ? status.message : status.status === "error" ? `Last run failed: ${status.message}` : ""}
+            </span>
+          )}
+          {/* ponytail: scans run nightly on the public site; the button only shows in local dev */}
+          {process.env.NODE_ENV === "development" && <button
+            onClick={onRun}
+            disabled={running}
+            className="bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50"
+          >
             {running ? "Scanning…" : "Run scan"}
-          </button>
-        )}
+          </button>}
+        </div>
       </header>
 
       {err && !snap && (
-        <div className="bg-panel border border-border rounded-lg p-4 text-sm text-muted">
-          The scan isn&apos;t available right now ({err}). Try again in a minute.
+        <div className="bg-panel border border-border rounded p-4 text-sm text-muted">
+          No snapshot yet ({err}). Click <b>Run scan</b>. The first run backfills 5 years of prices and results
+          dates for ~750 stocks (a few minutes).
         </div>
       )}
 
       {breadth.length > 0 && <Breadth points={breadth} cap={cap} setCap={setCap} />}
 
       {snap && (
-        <div className="mt-8 grid lg:grid-cols-[250px_minmax(0,1fr)] gap-8">
-          <aside className="hidden lg:block sticky top-24 self-start max-h-[calc(100vh-7rem)] overflow-y-auto pr-1">{rail}</aside>
-          <details className="lg:hidden rounded-lg border border-border bg-panel/50 p-4">
-            <summary className="cursor-pointer text-sm">Filters{active.size ? ` (${active.size})` : ""}</summary>
-            <div className="mt-4">{rail}</div>
-          </details>
-
-          <section className="min-w-0 space-y-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="font-display text-2xl font-bold tabular-nums">{rows.length}</div>
-              <div className="text-sm text-muted">
-                {rows.length === 1 ? "stock matches" : "stocks match"}
-                {active.size > 0 && ` ${active.size} filter${active.size > 1 ? "s" : ""}`}
-              </div>
-              <div className="ml-auto flex flex-wrap items-center gap-2">
-                <Segment value={tab} onChange={setTab} options={[["stocks", "Stocks"], ["sectors", "Sectors"]]} />
-                {tab === "stocks" && <Segment value={mode} onChange={setMode} options={[["tech", "Technicals"], ["fund", "Fundamentals"]]} />}
-                <button onClick={copyTickers} title="Comma-separated NSE:SYMBOL list for a TradingView watchlist" className="text-sm text-muted hover:text-brand px-2">
-                  {copied ? "Copied ✓" : "Copy tickers"}
+        <>
+          <section className="space-y-3">
+            <div className="flex flex-wrap gap-2 items-center">
+              <Segment value={tab} onChange={setTab} options={[["stocks", "Stocks"], ["sectors", "Sectors"]]} />
+              <Segment value={mode} onChange={setMode} options={[["tech", "Technicals"], ["fund", "Fundamentals"]]} />
+              <Segment value={tf} onChange={setTf} options={[["D", "Daily"], ["W", "Weekly"]]} />
+              <button onClick={() => setWatchOnly(!watchOnly)} className={pill(watchOnly)}>
+                ★ Watchlist ({watch.length})
+              </button>
+              <select
+                value=""
+                onChange={(e) => applySaved(e.target.value)}
+                className="bg-panel border border-border rounded px-3 py-1.5 text-sm outline-none"
+              >
+                <option value="">My filters ({Object.keys(saved).length})</option>
+                {Object.keys(saved).map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+              <button onClick={saveFilter} className="text-sm text-muted hover:text-brand">
+                Save current
+              </button>
+              {Object.keys(saved).length > 0 && (
+                <button
+                  onClick={() => {
+                    const name = window.prompt(`Delete which filter set?\n${Object.keys(saved).join(", ")}`)?.trim();
+                    if (name && saved[name]) setSaved(Object.fromEntries(Object.entries(saved).filter(([k]) => k !== name)));
+                  }}
+                  className="text-sm text-muted hover:text-danger"
+                >
+                  Delete
                 </button>
-              </div>
+              )}
+              <button onClick={copyTickers} title="Comma-separated NSE:SYMBOL list, pastes into a TradingView watchlist" className="ml-auto text-sm text-muted hover:text-brand">
+                {copied ? "Copied ✓" : "Copy tickers"}
+              </button>
             </div>
-
-            {tab === "sectors" ? (
-              <Sectors rows={rows} onPick={(s) => { setSector(s); setTab("stocks"); }} />
-            ) : (
-              <div className="overflow-x-auto rounded-lg border border-border">
-                <table className="w-full text-sm tabular-nums">
-                  <thead className="text-muted text-xs border-b border-border">
-                    <tr className="[&>th]:px-3 [&>th]:py-2.5 [&>th]:font-normal [&>th]:whitespace-nowrap">
-                      <th className="w-8" />
-                      <th className="text-left cursor-pointer" onClick={() => sortBy("symbol", false)}>Stock{arrow("symbol")}</th>
-                      <th className="text-right cursor-pointer" onClick={() => sortBy("currentClose")}>Price{arrow("currentClose")}</th>
-                      <th className="text-right cursor-pointer" onClick={() => sortBy("chg1d")}>1D{arrow("chg1d")}</th>
-                      <th className="text-right cursor-pointer" onClick={() => sortBy("chg1m")}>1M{arrow("chg1m")}</th>
-                      {mode === "tech" ? (
-                        <>
-                          <th className="text-left cursor-pointer" onClick={() => sortBy("rsRankScore")}>Strength{arrow("rsRankScore")}</th>
-                          <th className="text-left cursor-pointer" onClick={() => sortBy("stage2Score")}>Trend{arrow("stage2Score")}</th>
-                          <th className="text-right cursor-pointer" onClick={() => sortBy(tf === "D" ? "rsi" : "wRsi")}>RSI{arrow(tf === "D" ? "rsi" : "wRsi")}</th>
-                          <th className="text-right cursor-pointer" onClick={() => sortBy("volRatio")}>Volume{arrow("volRatio")}</th>
-                          <th className="text-left">Signals</th>
-                        </>
-                      ) : (
-                        FUND_COLS.map((c) => (
-                          <th key={c.key} className="text-right cursor-pointer" onClick={() => sortBy(c.key)}>{c.label}{arrow(c.key)}</th>
-                        ))
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => {
-                      const v = view(r, tf);
-                      const sel = picked?.symbol === r.symbol;
-                      return (
-                        <tr
-                          key={r.symbol}
-                          onClick={() => setPicked(r)}
-                          className={`border-t border-border/60 cursor-pointer [&>td]:px-3 [&>td]:py-2.5 ${sel ? "bg-brand/[0.07]" : "hover:bg-panel/70"}`}
-                        >
-                          <td onClick={(e) => e.stopPropagation()}>
-                            <button
-                              onClick={() => toggleWatch(r.symbol)}
-                              aria-label={`${watch.includes(r.symbol) ? "Remove" : "Add"} ${r.symbol} ${watch.includes(r.symbol) ? "from" : "to"} watchlist`}
-                              className={watch.includes(r.symbol) ? "text-brand" : "text-muted/50 hover:text-paper"}
-                            >
-                              {watch.includes(r.symbol) ? "★" : "☆"}
-                            </button>
-                          </td>
-                          <td>
-                            <div className="font-medium">{r.symbol}</div>
-                            <div className="text-xs text-muted truncate max-w-[220px]">{r.name ?? r.sector}</div>
-                          </td>
-                          <td className="text-right">{r.currentClose.toLocaleString("en-IN")}</td>
-                          <td className={`text-right ${tone(r.chg1d)}`}>{pct(r.chg1d)}%</td>
-                          <td className={`text-right ${tone(r.chg1m)}`}>{pct(r.chg1m)}%</td>
-                          {mode === "tech" ? (
-                            <>
-                              <td><Strength r={r} /></td>
-                              <td><Dots n={r.stage2Score} of={7} on={r.stage2Pass} /></td>
-                              <td className={`text-right ${v.rsiAboveMa ? "text-paper" : "text-muted"}`}>{v.rsi?.toFixed(0) ?? "—"}</td>
-                              <td className={`text-right ${(r.volRatio ?? 0) >= 2 ? "text-brand" : "text-muted"}`}>{r.volRatio?.toFixed(1) ?? "—"}×</td>
-                              <td>
-                                <div className="flex gap-1 flex-wrap">
-                                  {r.breakoutPass && <Badge on>{r.isBaseBreakout ? "Tight breakout" : "Breakout"}</Badge>}
-                                  {r.darvasBreakout && <Badge on>Darvas</Badge>}
-                                  {r.fractalBreakout && <Badge on>Fractal</Badge>}
-                                  {v.cross === "bull" && v.crossN <= 5 && <Badge on>Fresh cross</Badge>}
-                                  {r.nr7 && <Badge>NR7</Badge>}
-                                  {r.ipo && <Badge>IPO</Badge>}
-                                </div>
-                              </td>
-                            </>
-                          ) : (
-                            FUND_COLS.map((c) => (
-                              <td key={c.key} className={`text-right ${c.good?.(r) ? "text-accent" : ""}`}>{c.fmt(r)}</td>
-                            ))
-                          )}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-                {rows.length === 0 && (
-                  <div className="p-8 text-center text-muted">No stocks match. Switch off a filter to see more.</div>
+            {[false, true].map((fund) => (
+              <div key={String(fund)} className="flex flex-wrap gap-2 items-center">
+                <span className="w-24 shrink-0 text-xs text-muted">{fund ? "Fundamentals" : "Technicals"}</span>
+                {FILTERS.filter((f) => !!f.fund === fund).map((f) => (
+                  <button key={f.key} title={f.hint} onClick={() => toggle(f.key)} className={pill(active.has(f.key))}>
+                    {f.label}
+                  </button>
+                ))}
+                {fund && active.size > 0 && (
+                  <button onClick={() => setActive(new Set())} className="px-3 py-1.5 text-sm text-muted underline">
+                    Clear filters
+                  </button>
                 )}
               </div>
-            )}
-            <p className="text-xs text-muted/70">
-              End-of-day data. Strength = return against the Nifty 50, ranked across all stocks. Not investment advice.
-            </p>
-          </section>
-        </div>
-      )}
-
-      <AnimatePresence>
-        {picked && <Detail r={picked} onClose={() => setPicked(null)} watching={watch.includes(picked.symbol)} onWatch={() => toggleWatch(picked.symbol)} />}
-      </AnimatePresence>
-    </main>
-  );
-}
-
-function Strength({ r }: { r: Row }) {
-  const h = (r.rsHist ?? []).map((x) => x ?? 0);
-  return (
-    <div className="flex items-center gap-2">
-      <Tier t={r.rsTier} />
-      <span className="w-6 text-right">{r.rsRankScore?.toFixed(0) ?? "—"}</span>
-      <span className="flex items-end gap-[2px] h-4" title={`Rank 30, 15, 5 sessions ago and today: ${(r.rsHist ?? []).join(" → ")}`}>
-        {h.map((x, i) => (
-          <i key={i} className={`w-1 rounded-sm ${i === h.length - 1 ? "bg-brand" : "bg-muted/40"}`} style={{ height: `${Math.max(10, x)}%` }} />
-        ))}
-      </span>
-    </div>
-  );
-}
-
-function Dots({ n, of, on }: { n: number; of: number; on: boolean }) {
-  return (
-    <span className="flex gap-[3px]" title={`${n} of ${of} Stage 2 rules pass`}>
-      {Array.from({ length: of }, (_, i) => (
-        <i key={i} className={`h-2 w-2 rounded-full ${i < n ? (on ? "bg-accent" : "bg-paper/60") : "bg-border"}`} />
-      ))}
-    </span>
-  );
-}
-
-function Detail({ r, onClose, watching, onWatch }: { r: Row; onClose: () => void; watching: boolean; onWatch: () => void }) {
-  const checks = healthCheck(r);
-  const good = checks.filter((c) => c.ok);
-  const bad = checks.filter((c) => !c.ok);
-  return (
-    <>
-      <motion.div className="fixed inset-0 z-40 bg-black/40" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-      <motion.aside
-        role="dialog"
-        aria-label={`${r.symbol} details`}
-        initial={{ x: "100%" }}
-        animate={{ x: 0 }}
-        exit={{ x: "100%" }}
-        transition={{ type: "spring", damping: 32, stiffness: 320 }}
-        data-lenis-prevent
-        className="fixed right-0 top-0 bottom-0 z-50 w-full sm:w-[440px] bg-bg border-l border-border overflow-y-auto"
-      >
-        <div className="p-6 space-y-6">
-          <div className="flex items-start gap-3">
-            <div className="flex-1 min-w-0">
-              <div className="font-display text-2xl font-bold">{r.symbol}</div>
-              <div className="text-sm text-muted truncate">{r.name}</div>
-              <div className="text-xs text-muted mt-0.5">{r.sector} · {r.marketCap ?? "—"} cap</div>
-            </div>
-            <button onClick={onClose} aria-label="Close" className="text-muted hover:text-paper text-xl leading-none">×</button>
-          </div>
-
-          <div className="flex items-baseline gap-3">
-            <div className="text-3xl font-semibold tabular-nums">₹{r.currentClose.toLocaleString("en-IN")}</div>
-            <div className="text-sm space-x-3 tabular-nums">
-              <span className={tone(r.chg1d)}>{pct(r.chg1d)}% 1D</span>
-              <span className={tone(r.chg1m)}>{pct(r.chg1m)}% 1M</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <Link href={`/stock/${r.symbol}?research=1`} className="col-span-2 text-center rounded-full bg-brand text-bg font-semibold py-2.5 hover:bg-paper transition-colors">
-              Write AI report
-            </Link>
-            <button onClick={onWatch} className="rounded-full border border-border py-2.5 hover:border-brand">
-              {watching ? "★ Watching" : "☆ Watch"}
-            </button>
-          </div>
-
-          <div>
-            <div className="flex items-baseline justify-between">
-              <h3 className="font-display text-lg font-bold">Health check</h3>
-              <span className="text-sm">
-                <span className="text-accent">{good.length} pass</span>
-                <span className="text-muted"> · </span>
-                <span className="text-danger">{bad.length} fail</span>
+            ))}
+            <div className="flex flex-wrap gap-2 items-center">
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search symbol or name"
+                className="bg-panel border border-border rounded px-3 py-2 text-sm outline-none focus:border-accent w-56"
+              />
+              <select
+                value={sector}
+                onChange={(e) => setSector(e.target.value)}
+                className="bg-panel border border-border rounded px-3 py-2 text-sm outline-none"
+              >
+                <option value="">All sectors</option>
+                {sectors.map((s) => (
+                  <option key={s}>{s}</option>
+                ))}
+              </select>
+              <span className="text-sm text-muted ml-auto">
+                {rows.length} of {snap.rows.length} · {cap === "all" ? "all caps" : `${cap} cap`} ·{" "}
+                {tf === "D" ? "daily" : "weekly"}
               </span>
             </div>
-            <div className="mt-2 h-1.5 rounded-full bg-danger/40 overflow-hidden">
-              <div className="h-full bg-accent" style={{ width: `${(good.length / Math.max(1, checks.length)) * 100}%` }} />
+          </section>
+
+          {tab === "stocks" && mode === "fund" ? (
+            <div className="overflow-x-auto border border-border rounded">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="bg-panel text-muted text-xs">
+                  <tr>
+                    <th className="px-3 py-2 text-left">Symbol</th>
+                    <th className="px-3 py-2 text-right">Close</th>
+                    <th className="px-3 py-2 text-right">1D %</th>
+                    {FUND_COLS.map((c) => (
+                      <th
+                        key={c.key}
+                        onClick={() => setSort((s) => ({ key: c.key, dir: s.key === c.key ? ((-s.dir) as 1 | -1) : -1 }))}
+                        className="px-3 py-2 text-right cursor-pointer select-none whitespace-nowrap"
+                      >
+                        {c.label}
+                        {sort.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.symbol} className="border-t border-border hover:bg-panel/70">
+                      <td className="px-3 py-2">
+                        <Link href={`/stock/${r.symbol}`} className="font-medium hover:text-brand">{r.symbol}</Link>
+                        <div className="text-xs text-muted truncate max-w-[220px]">{r.sector} · {r.marketCap ?? "—"}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right">{r.currentClose.toLocaleString("en-IN")}</td>
+                      <td className={`px-3 py-2 text-right ${tone(r.chg1d)}`}>{pct(r.chg1d)}</td>
+                      {FUND_COLS.map((c) => (
+                        <td key={c.key} className={`px-3 py-2 text-right ${c.good?.(r) ? "text-accent" : ""}`}>{c.fmt(r)}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {rows.length === 0 && <div className="p-6 text-center text-muted">No stocks match these filters.</div>}
+              {snap.rows.every((r) => r.pe == null) && (
+                <div className="p-6 text-center text-muted">Fundamentals arrive with the next daily scan.</div>
+              )}
             </div>
-            <ul className="mt-4 space-y-2 text-sm">
-              {[...good, ...bad].map((c) => (
-                <li key={c.text} className="flex gap-2.5">
-                  <span className={c.ok ? "text-accent" : "text-danger"}>{c.ok ? "✓" : "✗"}</span>
-                  <span className={c.ok ? "" : "text-paper/80"}>{c.text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="grid grid-cols-2 gap-px bg-border rounded-lg overflow-hidden text-sm">
-            {[
-              ["Next results", day(r.nextEarn)],
-              ["Last results move", r.eDayPct == null ? "—" : `${pct(r.eDayPct)}%`],
-              ["From 52-week high", r.w52HighDist == null ? "—" : `${r.w52HighDist.toFixed(1)}%`],
-              ["Market cap", r.mcapCr == null ? "—" : `₹${Math.round(r.mcapCr).toLocaleString("en-IN")} Cr`],
-            ].map(([k, v]) => (
-              <div key={k} className="bg-bg p-3">
-                <div className="text-xs text-muted">{k}</div>
-                <div className="mt-0.5 tabular-nums">{v}</div>
-              </div>
-            ))}
-          </div>
-
-          <Link href={`/stock/${r.symbol}`} className="block text-center text-sm text-brand hover:underline">
-            Open the full stock page →
-          </Link>
-        </div>
-      </motion.aside>
-    </>
+          ) : tab === "sectors" ? (
+            <Sectors
+              rows={rows}
+              onPick={(s) => {
+                setSector(s);
+                setTab("stocks");
+              }}
+            />
+          ) : (
+            <div className="overflow-x-auto border border-border rounded">
+              <table className="w-full text-sm tabular-nums">
+                <thead className="bg-panel text-muted text-xs">
+                  <tr>
+                    <th className="px-2 py-2" />
+                    {COLS.map((c) => (
+                      <th
+                        key={c.key}
+                        onClick={() =>
+                          setSort((s) => ({ key: c.key, dir: s.key === c.key ? ((-s.dir) as 1 | -1) : c.num ? -1 : 1 }))
+                        }
+                        className={`px-3 py-2 cursor-pointer select-none whitespace-nowrap ${c.num ? "text-right" : "text-left"}`}
+                      >
+                        {c.label}
+                        {sort.key === c.key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+                      </th>
+                    ))}
+                    <th className="px-3 py-2 text-left whitespace-nowrap" title="RS rank score 30, 15 and 5 sessions ago, then today">
+                      RS history
+                    </th>
+                    <th className="px-3 py-2 text-left">Signals</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const v = view(r, tf);
+                    return (
+                      <tr key={r.symbol} className="border-t border-border hover:bg-panel/70">
+                        <td className="pl-3">
+                          <button
+                            onClick={() => toggleWatch(r.symbol)}
+                            aria-label={`${watch.includes(r.symbol) ? "Remove" : "Add"} ${r.symbol} ${watch.includes(r.symbol) ? "from" : "to"} watchlist`}
+                            className={watch.includes(r.symbol) ? "text-accent" : "text-muted/60 hover:text-paper/90"}
+                          >
+                            {watch.includes(r.symbol) ? "★" : "☆"}
+                          </button>
+                        </td>
+                        <td className="px-3 py-2">
+                          <Link href={`/stock/${r.symbol}`} className="font-medium hover:text-brand">
+                            {r.symbol}
+                          </Link>
+                          <div className="text-xs text-muted truncate max-w-[220px]">
+                            {r.sector} · {r.marketCap ?? "—"}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2 text-right">{r.currentClose.toLocaleString("en-IN")}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.chg1d)}`}>{pct(r.chg1d)}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.chg1w)}`}>{pct(r.chg1w)}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.chg1m)}`}>{pct(r.chg1m)}</td>
+                        <td className="px-3 py-2 text-right">
+                          <span className={v.rsiAboveMa ? "text-accent" : "text-muted"}>{v.rsi?.toFixed(0) ?? "—"}</span>
+                        </td>
+                        <td className={`px-3 py-2 text-right ${(r.volRatio ?? 0) >= 2 ? "text-accent font-medium" : ""}`}>
+                          {r.volRatio?.toFixed(1) ?? "—"}
+                        </td>
+                        {(() => {
+                          const dist = tf === "D" ? r.emaDistPct : r.wEmaDistPct;
+                          return <td className={`px-3 py-2 text-right ${tone(dist)}`}>{pct(dist)}</td>;
+                        })()}
+                        <td className="px-3 py-2 text-right text-muted">{r.w52HighDist?.toFixed(1) ?? "—"}</td>
+                        <td className="px-3 py-2 text-right whitespace-nowrap">
+                          <Tier t={r.rsTier} />
+                          <span className="text-muted ml-1">
+                            {r.rsRankScore?.toFixed(0) ?? "—"}
+                            {r.rsRankTrend === "up" ? "▲" : r.rsRankTrend === "down" ? "▼" : ""}
+                          </span>
+                        </td>
+                        <td className={`px-3 py-2 text-right ${r.stage2Pass ? "text-accent font-medium" : "text-muted"}`}>
+                          {r.stage2Score}/7
+                        </td>
+                        <td className={`px-3 py-2 text-right ${r.accumulationPass ? "text-accent font-medium" : "text-muted"}`}>
+                          {r.accumulationScore}/5
+                        </td>
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">{day(r.lastEarn)}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.ePrePct)}`}>{pct(r.ePrePct)}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.eDayPct)}`}>{pct(r.eDayPct)}</td>
+                        <td className={`px-3 py-2 text-right ${tone(r.ePostPct)}`}>{pct(r.ePostPct)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">{day(r.nextEarn)}</td>
+                        <td className="px-3 py-2 whitespace-nowrap text-muted">
+                          {(r.rsHist ?? []).map((x, i, a) => (
+                            <span key={i} className={i === a.length - 1 ? "text-paper font-medium" : ""}>
+                              {x ?? "?"}
+                              {i < a.length - 1 && <span className="text-muted/60"> → </span>}
+                            </span>
+                          ))}
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex gap-1 flex-wrap">
+                            {r.breakoutPass && <Badge on>{r.isBaseBreakout ? "Tight BO" : "Breakout"}</Badge>}
+                            {r.darvasBreakout && <Badge on>Darvas</Badge>}
+                            {r.fractalBreakout && <Badge on>Fractal</Badge>}
+                            {v.cross === "bull" && v.crossN <= 5 && <Badge on>Bull ×{v.crossN}</Badge>}
+                            {r.nr7 && <Badge>NR7</Badge>}
+                            {r.isDoji && <Badge>Doji</Badge>}
+                            {r.ipo && <Badge>IPO</Badge>}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {rows.length === 0 && <div className="p-6 text-center text-muted">No stocks match these filters.</div>}
+            </div>
+          )}
+          <p className="text-xs text-muted/60">
+            Daily bars and results dates via yfinance. RS = return vs Nifty 50 over 5/20/50 days, percentile-ranked
+            across the universe. Education only, not investment advice.
+          </p>
+        </>
+      )}
+    </main>
   );
 }
 
