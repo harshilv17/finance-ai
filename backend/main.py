@@ -83,6 +83,20 @@ def scanner_snapshot() -> dict:
     return snap
 
 
+@app.get("/api/scanner/summary")
+def scanner_summary() -> dict:
+    """Compact scan for the landing page: one small array per stock instead of 71 fields."""
+    snap = scr_store.latest_snapshot()
+    if not snap:
+        raise HTTPException(status_code=404, detail="No snapshot yet")
+    cols = ["symbol", "chg1d", "sector", "cap", "close", "above200", "stage2", "rsTier", "breakout"]
+    rows = [[r["symbol"], r.get("chg1d"), r.get("sector"), r.get("marketCap"), r.get("currentClose"),
+             bool(r.get("aboveEma200")), bool(r.get("stage2Pass")), r.get("rsTier"),
+             bool(r.get("breakoutPass") or r.get("darvasBreakout"))] for r in snap["rows"]]
+    breadth = scr_store.breadth_history(1)
+    return {"meta": snap["meta"], "cols": cols, "rows": rows, "breadth": breadth[-1] if breadth else None}
+
+
 @app.get("/api/scanner/status")
 def scanner_status() -> dict:
     return scr_store.get_status()

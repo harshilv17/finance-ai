@@ -1,29 +1,25 @@
 import "./globals.css";
 import type { Metadata } from "next";
+import { Bricolage_Grotesque, Figtree, JetBrains_Mono } from "next/font/google";
+import Nav from "@/components/Nav";
+import SmoothScroll from "@/components/SmoothScroll";
+
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", weight: ["400", "600", "800"] });
+const body = Figtree({ subsets: ["latin"], variable: "--font-body" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
 
 export const metadata: Metadata = {
-  title: "Finance AI — Screener + Research Agent",
-  description: "Nightly technical screener with a Groq fundamental research agent",
+  title: "Finance AI — NSE screener and AI stock research",
+  description: "Every NSE stock in the Nifty Total Market, scanned after the close. Filter for strong trends and get an AI research report on any stock.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${display.variable} ${body.variable} ${mono.variable}`}>
       <body suppressHydrationWarning>
-        <nav className="border-b border-border">
-          <div className="max-w-[1400px] mx-auto px-4 h-12 flex items-center gap-6 text-sm">
-            <a href="/" className="font-semibold">
-              Finance AI <span className="text-accent">·</span>{" "}
-              <span className="text-neutral-500 font-normal">screener + research agent</span>
-            </a>
-            <a href="/screener" className="text-neutral-400 hover:text-accent">Screener</a>
-            <a href="/ideas" className="text-neutral-400 hover:text-accent">Ideas</a>
-            <a href="/algo" className="text-neutral-400 hover:text-accent">
-              Algo trading <span className="text-[10px] uppercase border border-border rounded px-1 py-0.5 ml-1">soon</span>
-            </a>
-          </div>
-        </nav>
-        {children}
+        <SmoothScroll />
+        <Nav />
+        <div className="pt-14">{children}</div>
       </body>
     </html>
   );
