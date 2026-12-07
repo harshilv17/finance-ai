@@ -8,10 +8,11 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
+from app import alerts
 from app.research.agent import research
 from app.research.ideas import ideas
 from app.screener import engine as scr_engine
@@ -27,6 +28,41 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+# ---------- Telegram alerts ----------
+
+_bot: dict = {}
+
+
+@app.on_event("startup")
+def _register_webhook() -> None:
+    url = os.getenv("RENDER_EXTERNAL_URL")  # set by Render; absent locally, so nothing happens in dev
+    if not (alerts.token() and url):
+        return
+    try:
+        alerts.httpx.post(f"https://api.telegram.org/bot{alerts.token()}/setWebhook", timeout=15, json={
+            "url": f"{url}/api/telegram/webhook", "secret_token": alerts.webhook_secret(),
+            "allowed_updates": ["message"],
+        })
+        me = alerts.httpx.get(f"https://api.telegram.org/bot{alerts.token()}/getMe", timeout=15).json()
+        _bot["username"] = me.get("result", {}).get("username")
+    except Exception:
+        logging.getLogger("alerts").exception("telegram webhook setup failed")
+
+
+@app.post("/api/telegram/webhook")
+async def telegram_webhook(request: Request, bg: BackgroundTasks,
+                           x_telegram_bot_api_secret_token: str | None = Header(default=None)) -> dict:
+    if not alerts.token() or x_telegram_bot_api_secret_token != alerts.webhook_secret():
+        raise HTTPException(status_code=403)
+    bg.add_task(alerts.handle, await request.json())
+    return {"ok": True}
+
+
+@app.get("/api/telegram/bot")
+def telegram_bot() -> dict:
+    return {"username": _bot.get("username")}
 
 
 @app.get("/health")
