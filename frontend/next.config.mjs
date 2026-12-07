@@ -2,8 +2,6 @@
 const nextConfig = {
   async rewrites() {
     return {
-      // Landing page (generated with Juice) is static HTML; the screener lives at /screener.
-      beforeFiles: [{ source: "/", destination: "/landing.html" }],
       afterFiles: [
         {
           source: "/api/:path*",
