@@ -58,7 +58,7 @@ export default function IdeasPage() {
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
       <header className="flex items-center gap-4">
         <div>
-          <h1 className="text-2xl font-semibold">Idea engine</h1>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight">Idea engine</h1>
           <p className="text-sm text-neutral-500">
             Shortlists the strongest setups from the latest scan, pulls fundamentals and news for each, then ranks
             them against market breadth.

@@ -15,7 +15,7 @@ export default function Breadth({ point }: { point: BreadthPoint | null }) {
   ];
   return (
     <section className="max-w-[1400px] mx-auto px-5 py-28">
-      <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">Market breadth · {point.date}</p>
+      <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">Market breadth · {new Date(point.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
       <h2 className="font-display font-extrabold tracking-[-0.03em] text-[clamp(2.25rem,5vw,4.5rem)] leading-[0.95] mt-4 max-w-3xl">
         Is the whole market moving, or just a few names?
       </h2>

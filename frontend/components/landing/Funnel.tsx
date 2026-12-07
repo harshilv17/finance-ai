@@ -36,13 +36,13 @@ export default function Funnel({ data }: { data: Summary | null }) {
         <div className="max-w-[1400px] w-full mx-auto px-5 grid lg:grid-cols-[1fr_1.1fr] gap-10 lg:gap-16 items-center">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">How today&apos;s list is made</p>
-            <div className="font-display font-extrabold tracking-[-0.04em] text-[clamp(4rem,10vw,9rem)] leading-none mt-4">
+            <div className="font-display font-extrabold tracking-[-0.04em] text-[clamp(3.5rem,10vw,9rem)] leading-none mt-4">
               <Counter value={data ? counts[step] : null} />
             </div>
             <p className="text-muted -mt-1">stocks still in</p>
             <ol className="mt-8 space-y-1">
               {STEPS.map((s, k) => (
-                <li key={s.label} className="relative pl-10 py-2">
+                <li key={s.label} className={`relative pl-10 py-2 ${k === step ? "" : "hidden lg:block"}`}>
                   <span
                     className={`absolute left-0 top-2.5 font-mono text-xs transition-colors ${k <= step ? "text-brand" : "text-muted/50"}`}
                   >

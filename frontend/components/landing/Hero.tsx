@@ -23,7 +23,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
   return (
     <section className="relative min-h-[calc(100vh-3.5rem)] grain overflow-hidden">
       <div className="pointer-events-none absolute -top-40 right-[-10%] h-[620px] w-[620px] rounded-full bg-brand/10 blur-[120px]" />
-      <div className="max-w-[1400px] mx-auto px-5 pt-16 lg:pt-24 pb-16 grid lg:grid-cols-[1.1fr_1fr] gap-14 items-center">
+      <div className="max-w-[1400px] mx-auto px-5 pt-16 lg:pt-24 pb-16 grid lg:grid-cols-[1.3fr_1fr] gap-12 items-center">
         <div>
           <motion.p
             initial={{ opacity: 0 }}
@@ -33,7 +33,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
           >
             NSE · Nifty Total Market · {date ? `scanned after the close, ${date}` : missing ? "first scan in progress" : "loading tonight's scan"}
           </motion.p>
-          <h1 className="font-display font-extrabold tracking-[-0.04em] leading-[0.92] text-[clamp(3rem,7.5vw,7.25rem)] mt-6">
+          <h1 className="font-display font-extrabold tracking-[-0.04em] leading-[0.92] text-[clamp(2.75rem,5.4vw,5.6rem)] mt-6">
             <Line delay={0.15}>
               <Counter value={data?.meta.total ?? null} /> stocks in.
             </Line>

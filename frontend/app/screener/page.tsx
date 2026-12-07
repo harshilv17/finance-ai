@@ -241,7 +241,7 @@ export default function ScreenerPage() {
     <main className="max-w-[1600px] mx-auto px-4 py-8 space-y-6">
       <header className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
-          <h1 className="text-2xl font-bold">
+          <h1 className="font-display text-3xl font-extrabold tracking-tight">
             Screener <span className="text-accent">·</span>{" "}
             <span className="text-neutral-500 text-lg font-normal">{snap?.meta.universe ?? "NIFTY TOTAL MARKET"} · EOD</span>
           </h1>

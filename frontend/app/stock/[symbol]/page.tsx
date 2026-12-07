@@ -35,7 +35,7 @@ export default function StockPage() {
 
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <div>
-          <h1 className="text-2xl font-semibold">{row?.name ?? symbol}</h1>
+          <h1 className="font-display text-3xl font-extrabold tracking-tight">{row?.name ?? symbol}</h1>
           <div className="text-sm text-neutral-500">
             {symbol} · NSE{row ? ` · ${row.sector} · ${row.marketCap ?? "—"} cap` : ""}
           </div>
