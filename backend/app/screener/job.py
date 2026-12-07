@@ -149,7 +149,7 @@ def run() -> dict:
 
         status(status="running", stage="compute", message="Computing indicators + RS ranks")
         candles = store.load_candles()
-        frames = {s: g.set_index("d").drop(columns="symbol") for s, g in candles.groupby("symbol")}
+        frames = {s: g.set_index("d").drop(columns="symbol") for s, g in candles.groupby("symbol", observed=True)}
         index_close = frames.pop(INDEX_SYMBOL).close
         frames = {s: f for s, f in frames.items() if s in universe}
         snap_rows, breadth = engine.build_snapshot(frames, index_close, universe, earnings=store.load_earnings())

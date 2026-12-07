@@ -2,18 +2,23 @@
 the latest snapshot, job status, and a run lock so two scans never overlap."""
 from __future__ import annotations
 
+import io
 import json
 import os
 from datetime import date
 
 import pandas as pd
 import psycopg
+import psycopg.sql
 import redis
 
 DB_URL = os.getenv("DATABASE_URL", "postgresql:///finance_ai")
 R = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
 
 K_SNAPSHOT, K_STATUS, K_LOCK = "screener:snapshot", "screener:status", "screener:lock"
+# ponytail: the nightly scan runs on GitHub Actions and writes Postgres directly, so the API's cached
+# copy just expires; a new scan shows up within CACHE_TTL. Pub/sub invalidation if that ever matters.
+CACHE_TTL = 600
 
 SCHEMA = """
 create table if not exists candles (
@@ -72,17 +77,22 @@ def upsert_candles(df: pd.DataFrame) -> int:
 
 
 def load_candles(symbol: str | None = None) -> pd.DataFrame:
-    q = "select symbol, d, open, high, low, close, volume from candles"
-    args: tuple = ()
-    if symbol:
-        q, args = q + " where symbol = %s", (symbol,)
-    with db() as c:
-        cur = c.execute(q + " order by symbol, d", args)
-        df = pd.DataFrame(cur.fetchall(), columns=[x.name for x in cur.description])
-    if not df.empty:
-        df["d"] = pd.to_datetime(df["d"])
-        df[["open", "high", "low", "close", "volume"]] = df[["open", "high", "low", "close", "volume"]].astype(float)
-    return df
+    # COPY as CSV straight into pandas: fetchall() of ~1M Decimal/date tuples needed >512 MB on the free tier.
+    cols = "symbol, d, open, high, low, close, volume"
+    buf = io.BytesIO()
+    with db() as c, c.cursor() as cur:
+        if symbol:
+            q = psycopg.sql.SQL("copy (select {} from candles where symbol = {} order by d) to stdout with (format csv, header)").format(
+                psycopg.sql.SQL(cols), psycopg.sql.Literal(symbol))
+        else:
+            q = psycopg.sql.SQL("copy (select {} from candles order by symbol, d) to stdout with (format csv, header)").format(
+                psycopg.sql.SQL(cols))
+        with cur.copy(q) as cp:
+            for chunk in cp:
+                buf.write(chunk)
+    buf.seek(0)
+    num = {k: "float64" for k in ("open", "high", "low", "close", "volume")}
+    return pd.read_csv(buf, dtype={"symbol": "category", **num}, parse_dates=["d"])
 
 
 def save_universe(u: dict[str, dict]) -> None:
@@ -122,7 +132,7 @@ def save_snapshot(meta: dict, rows: list[dict], breadth: list[dict]) -> None:
         meta["id"] = cur.fetchone()[0]
         cur.executemany("insert into breadth values (%s, %s) on conflict (d) do update set data=excluded.data",
                         [(b["date"], json.dumps(b)) for b in breadth])
-    R.set(K_SNAPSHOT, json.dumps({"meta": meta, "rows": rows}))
+    R.set(K_SNAPSHOT, json.dumps({"meta": meta, "rows": rows}), ex=CACHE_TTL)
 
 
 def latest_snapshot() -> dict | None:
@@ -134,7 +144,7 @@ def latest_snapshot() -> dict | None:
     if not row:
         return None
     snap = {"meta": {**row[1], "id": row[0]}, "rows": row[2]}
-    R.set(K_SNAPSHOT, json.dumps(snap))
+    R.set(K_SNAPSHOT, json.dumps(snap), ex=CACHE_TTL)
     return snap
 
 
