@@ -257,13 +257,14 @@ export default function ScreenerPage() {
               {running ? status.message : status.status === "error" ? `Last run failed: ${status.message}` : ""}
             </span>
           )}
-          <button
+          {/* ponytail: scans run nightly on the public site; the button only shows in local dev */}
+          {process.env.NODE_ENV === "development" && <button
             onClick={onRun}
             disabled={running}
             className="bg-accent text-black font-medium px-4 py-2 rounded disabled:opacity-50"
           >
             {running ? "Scanning…" : "Run scan"}
-          </button>
+          </button>}
         </div>
       </header>
 

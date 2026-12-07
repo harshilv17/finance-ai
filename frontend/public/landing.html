@@ -1,0 +1,2340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Finance AI — Find Strong NSE Stocks Before They Move</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-dark: #050708;
+    --bg-footer: #030405;
+    --bg-paper: #f8f9fa;
+    --bg-window: #f7f8f8;
+    --bg-white: #ffffff;
+
+    --ink-light: #f8faf9;
+    --ink-dark: #050708;
+    --ink-window: #111111;
+    --ink-footer-link: #6e7578;
+
+    --muted-hero: #8d979b;
+    --muted-benefit: #939da0;
+    --muted-step: #7e888c;
+    --muted-feature: #7d878b;
+    --muted-chart: #909b9f;
+    --muted-chat: #8c969a;
+    --muted-ticker: #9aa3a7;
+    --muted-legal: #7c868a;
+    --muted-numeral: #859196;
+
+    --emerald: #31d998;
+    --emerald-deep: #24c385;
+    --emerald-chip: #2fd394;
+    --emerald-badge: #3ecf92;
+    --emerald-strong: #40d69a;
+    --emerald-score: #2fd391;
+    --emerald-chat: #4ad39a;
+    --emerald-filter-border: #32d396;
+    --emerald-filter-bg: #effbf5;
+    --emerald-link: #54b795;
+    --emerald-tag: #3c9f7f;
+    --emerald-tag-bg: #f1f9f5;
+    --emerald-gain: #82caa5;
+    --emerald-delta: #1f8f6c;
+    --emerald-edge: #187f5f;
+
+    --ink-on-emerald: #041b12;
+    --ink-on-chip: #062419;
+    --ink-on-badge: #06241b;
+
+    --rule-dark: #1b2023;
+    --border-ticker: #151b1e;
+    --border-window: #e2e6e7;
+    --border-card: #e5e9e9;
+    --border-panel: #e9ebed;
+    --border-chat: #e7ebed;
+    --border-rank: #e5e8eb;
+    --border-input: #e0e5e7;
+    --border-step: #e3e7e8;
+    --border-feature: #e4e8e9;
+    --border-cta-card: #dfe3e4;
+
+    --chart-grid: #404548;
+    --chart-line: #32d496;
+    --chart-vol: #1f2528;
+    --chart-vol-last: #2fd394;
+
+    --loss: #e5484d;
+
+    --dot-yellow: #fde023;
+    --dot-amber: #f7bb24;
+    --dot-green: #2fd394;
+
+    --shadow-ticker: 0 18px 40px rgba(0, 0, 0, 0.55);
+    --shadow-window: 0 24px 60px rgba(0, 0, 0, 0.14);
+    --shadow-rank: 0 6px 20px rgba(0, 0, 0, 0.06);
+    --shadow-cta-card: 0 20px 44px rgba(0, 0, 0, 0.10);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background: var(--bg-dark);
+    color: var(--ink-light);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    overflow-x: hidden;
+    background: var(--bg-dark);
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button {
+    font-family: inherit;
+    border: none;
+    background: none;
+    cursor: pointer;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 1248px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* =========================================================
+     NAVIGATION
+  ========================================================= */
+  .nav {
+    height: 70px;
+    background: var(--bg-dark);
+    border-bottom: 1px solid var(--rule-dark);
+    display: flex;
+    align-items: center;
+  }
+
+  .nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.4px;
+    color: var(--ink-light);
+  }
+
+  .nav-links {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+  }
+
+  .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-light);
+    transition: color 150ms ease;
+  }
+
+  .nav-link::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 4px;
+    width: 100%;
+    height: 1px;
+    background: var(--emerald);
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 200ms ease;
+  }
+
+  .nav-link:hover {
+    color: #ffffff;
+  }
+
+  .nav-link:hover::after {
+    transform: scaleX(1);
+  }
+
+  .nav-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 8px;
+    background: var(--bg-white);
+    color: var(--ink-dark);
+    font-size: 13px;
+    font-weight: 500;
+    transition: background-color 150ms ease, transform 150ms ease;
+  }
+
+  .nav-cta:hover {
+    background: var(--bg-window);
+  }
+
+  .nav-cta:active {
+    transform: translateY(1px);
+  }
+
+  /* =========================================================
+     HERO
+  ========================================================= */
+  .hero {
+    position: relative;
+    background: var(--bg-dark);
+    padding-top: 58px;
+    padding-bottom: 96px;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 28%, #000 10%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 28%, #000 10%, transparent 80%);
+    pointer-events: none;
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 1;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .hero-title {
+    font-size: 72px;
+    line-height: 76px;
+    font-weight: 600;
+    letter-spacing: -2.5px;
+    color: var(--ink-light);
+  }
+
+  .hero-line-mask {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 4px;
+    margin-bottom: -4px;
+  }
+
+  .hero-line {
+    display: block;
+    will-change: transform;
+  }
+
+  .hero-subline {
+    margin-top: 18px;
+    max-width: 620px;
+    font-size: 16px;
+    line-height: 24px;
+    font-weight: 400;
+    color: var(--muted-hero);
+  }
+
+  .hero-actions {
+    margin-top: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+  }
+
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 22px;
+    border-radius: 8px;
+    background: var(--emerald);
+    color: var(--ink-on-emerald);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color 150ms ease, transform 150ms ease;
+  }
+
+  .btn-primary:hover {
+    background: var(--emerald-deep);
+  }
+
+  .btn-primary:active {
+    transform: translateY(1px);
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    padding: 0 22px;
+    border-radius: 8px;
+    background: var(--bg-white);
+    color: var(--ink-dark);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background-color 150ms ease, transform 150ms ease;
+  }
+
+  .btn-secondary:hover {
+    background: var(--bg-window);
+  }
+
+  .btn-secondary:active {
+    transform: translateY(1px);
+  }
+
+  /* =========================================================
+     TICKER STRIP
+  ========================================================= */
+  .ticker-strip-wrap {
+    position: relative;
+    z-index: 1;
+    margin-top: 68px;
+    width: 100%;
+    overflow: hidden;
+    padding: 12px 0 44px;
+    margin-bottom: -44px;
+  }
+
+  .ticker-track {
+    display: flex;
+    gap: 16px;
+    width: max-content;
+    padding-left: 0;
+    transform: translateX(-34px);
+    will-change: transform;
+  }
+
+  .ticker-card {
+    flex: 0 0 232px;
+    height: 104px;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-ticker);
+    border-radius: 12px;
+    box-shadow: var(--shadow-ticker);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: border-color 180ms ease;
+  }
+
+  .ticker-card:hover {
+    border-color: var(--emerald-chip);
+  }
+
+  .ticker-row-top,
+  .ticker-row-mid,
+  .ticker-row-bot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .ticker-symbol-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .ticker-symbol {
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.1px;
+    color: var(--ink-light);
+  }
+
+  .ticker-change-top {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted-ticker);
+  }
+
+  .ticker-status {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--muted-hero);
+  }
+
+  .chip-new {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--emerald-chip);
+    color: var(--ink-on-chip);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    line-height: 1.2;
+  }
+
+  .ticker-price {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-light);
+  }
+
+  .ticker-delta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--emerald-gain);
+  }
+
+  .ticker-delta.is-loss {
+    color: var(--loss);
+  }
+
+  .ticker-delta.is-flat {
+    color: var(--muted-ticker);
+  }
+
+  .ticker-arrow {
+    display: inline-block;
+    transition: transform 180ms ease;
+  }
+
+  .ticker-card:hover .ticker-arrow {
+    transform: translateX(3px);
+  }
+
+  /* =========================================================
+     SHARED SECTION HEADERS
+  ========================================================= */
+  .section-paper {
+    background: var(--bg-paper);
+    color: var(--ink-dark);
+    padding: 112px 0;
+  }
+
+  .section-dark {
+    background: var(--bg-dark);
+    color: var(--ink-light);
+    padding: 104px 0;
+  }
+
+  .section-header {
+    max-width: 760px;
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .section-heading {
+    font-size: 44px;
+    line-height: 50px;
+    font-weight: 600;
+    letter-spacing: -1.3px;
+  }
+
+  .section-desc {
+    max-width: 680px;
+    margin: 14px auto 0;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 400;
+  }
+
+  .section-paper .section-desc {
+    color: var(--ink-dark);
+  }
+
+  .section-dark .section-desc {
+    color: var(--muted-hero);
+  }
+
+  /* =========================================================
+     PRODUCT WINDOW CHROME
+  ========================================================= */
+  .window-frame {
+    max-width: 1160px;
+    margin: 0 auto;
+    background: var(--bg-window);
+    border: 1px solid var(--border-window);
+    border-radius: 14px;
+    box-shadow: var(--shadow-window);
+    overflow: hidden;
+    color: var(--ink-window);
+  }
+
+  .window-titlebar {
+    height: 36px;
+    background: var(--bg-white);
+    border-bottom: 1px solid var(--border-window);
+    padding: 0 16px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+
+  .window-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .window-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+  }
+
+  .window-dot.y { background: var(--dot-yellow); }
+  .window-dot.a { background: var(--dot-amber); }
+  .window-dot.g { background: var(--dot-green); }
+
+  .window-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  /* =========================================================
+     SCREENER SECTION
+  ========================================================= */
+  .screener-window {
+    margin-top: 64px;
+  }
+
+  .screener-toolbar {
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid var(--border-panel);
+  }
+
+  .screener-tabs {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .screener-tab {
+    background: var(--bg-white);
+    border: 1px solid var(--border-card);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-window);
+    white-space: nowrap;
+  }
+
+  .screener-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .filter-pill {
+    background: var(--bg-white);
+    border: 1px solid var(--border-card);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-window);
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+
+  .filter-pill.is-active {
+    background: var(--emerald-filter-bg);
+    border-color: var(--emerald-filter-border);
+    color: var(--ink-on-chip);
+  }
+
+  .filter-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  .screener-table-wrap {
+    overflow-x: auto;
+    padding: 18px 20px 0;
+  }
+
+  .screener-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  .screener-table th {
+    padding: 0 16px 12px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--muted-chart);
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    border-bottom: 1px solid var(--border-panel);
+  }
+
+  .screener-table td {
+    padding: 13px 16px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-window);
+    border-bottom: 1px solid var(--border-panel);
+    vertical-align: middle;
+  }
+
+  .screener-table tbody tr:last-child td {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .stock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-card);
+    border-radius: 24px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  .cell-price {
+    font-weight: 600;
+  }
+
+  .cell-change.is-pos {
+    color: var(--emerald-delta);
+    font-weight: 600;
+  }
+
+  .cell-change.is-neg {
+    color: var(--loss);
+    font-weight: 600;
+  }
+
+  .cell-change.is-flat {
+    color: var(--muted-step);
+    font-weight: 500;
+  }
+
+  .signal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--emerald-strong);
+    font-weight: 600;
+  }
+
+  .signal-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--emerald-strong);
+  }
+
+  .score-val {
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .score-val.is-top {
+    color: var(--emerald-score);
+  }
+
+  .mini-chart {
+    width: 106px;
+    height: 52px;
+    display: block;
+    background: var(--bg-dark);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .screener-table tbody tr:last-child .mini-chart {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  /* Sample Signals Strip (explicitly requested in brief) */
+  .signals-strip {
+    max-width: 1160px;
+    margin: 28px auto 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .signals-strip-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted-step);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-right: 4px;
+  }
+
+  .signal-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-card);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-dark);
+  }
+
+  .signal-chip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--emerald-chip);
+  }
+
+  /* =========================================================
+     AI RESEARCH AGENT SECTION
+  ========================================================= */
+  .chat-window {
+    max-width: 768px;
+    margin: 86px auto 0;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-chat);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-window);
+  }
+
+  .chat-titlebar {
+    height: 44px;
+    background: var(--bg-white);
+    border-bottom: 1px solid var(--border-window);
+    padding: 0 16px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+
+  .chat-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  .chat-body {
+    background: var(--bg-window);
+    padding: 28px 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .chat-user-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+
+  .chat-user-bubble {
+    background: var(--bg-white);
+    border: 1px solid var(--border-card);
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 15.5px;
+    font-weight: 500;
+    color: var(--ink-window);
+    max-width: 85%;
+  }
+
+  .chat-meta {
+    margin-top: 8px;
+    font-size: 11px;
+    color: var(--muted-chat);
+  }
+
+  .chat-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--ink-window);
+  }
+
+  .chat-reply-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tag-research {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--emerald-tag-bg);
+    color: var(--emerald-tag);
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+  }
+
+  .chat-report-link {
+    color: var(--emerald-link);
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .chat-reply-text {
+    color: var(--ink-window);
+    font-size: 14px;
+    line-height: 21px;
+  }
+
+  .chat-input-bar {
+    margin-top: 12px;
+    height: 40px;
+    background: var(--bg-white);
+    border: 1px solid var(--border-input);
+    border-radius: 6px;
+    padding: 0 8px 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .chat-input-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted-hero);
+    font-size: 13px;
+  }
+
+  .chat-send-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--emerald);
+    color: var(--ink-on-emerald);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  /* Benefits Grid */
+  .benefits-grid {
+    max-width: 1040px;
+    margin: 96px auto 0;
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 48px;
+    row-gap: 56px;
+  }
+
+  .benefit-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid var(--rule-dark);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted-hero);
+  }
+
+  .benefit-title {
+    margin-top: 18px;
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    color: var(--ink-light);
+  }
+
+  .benefit-copy {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--muted-benefit);
+  }
+
+  /* =========================================================
+     IDEA ENGINE SECTION
+  ========================================================= */
+  .idea-window {
+    margin-top: 68px;
+    max-height: 368px;
+  }
+
+  .idea-list {
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .idea-row {
+    background: var(--bg-white);
+    border: 1px solid var(--border-rank);
+    border-radius: 10px;
+    box-shadow: var(--shadow-rank);
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: 52px 1fr 92px 84px 112px;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .rank-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--muted-numeral);
+    color: var(--bg-white);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 500;
+  }
+
+  .idea-name {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  .idea-score {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-window);
+  }
+
+  .idea-chart {
+    width: 112px;
+    height: 52px;
+    display: block;
+    background: var(--bg-dark);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  /* =========================================================
+     HOW IT WORKS SECTION
+  ========================================================= */
+  .how-heading {
+    font-size: 40px;
+    line-height: 46px;
+    font-weight: 600;
+    letter-spacing: -1.3px;
+    text-align: center;
+    color: var(--ink-dark);
+  }
+
+  .steps-grid {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 36px;
+  }
+
+  .step-num-wrap {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 1px solid var(--border-step);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 400;
+    color: var(--muted-numeral);
+  }
+
+  .step-title {
+    margin-top: 24px;
+    font-size: 26px;
+    line-height: 32px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    color: var(--ink-dark);
+  }
+
+  .step-copy {
+    margin-top: 10px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--muted-step);
+  }
+
+  /* =========================================================
+     FEATURES SECTION
+  ========================================================= */
+  .features-grid {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+  }
+
+  .feature-card {
+    background: var(--bg-white);
+    border: 1px solid var(--border-feature);
+    border-radius: 10px;
+    padding: 30px 28px;
+    color: var(--ink-dark);
+  }
+
+  .feature-icon {
+    color: var(--ink-footer-link);
+    display: inline-flex;
+  }
+
+  .feature-title {
+    margin-top: 22px;
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 600;
+    letter-spacing: -0.5px;
+    color: var(--ink-dark);
+  }
+
+  .feature-copy {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 21px;
+    color: var(--muted-feature);
+  }
+
+  /* =========================================================
+     CLOSING CALL TO ACTION
+  ========================================================= */
+  .cta-section {
+    position: relative;
+    background: var(--bg-paper);
+    color: var(--ink-dark);
+    padding: 112px 0;
+    overflow: hidden;
+  }
+
+  .cta-inner {
+    position: relative;
+    z-index: 2;
+    max-width: 680px;
+    margin: 0 auto;
+    text-align: center;
+  }
+
+  .cta-heading {
+    font-size: 48px;
+    line-height: 54px;
+    font-weight: 600;
+    letter-spacing: -1.3px;
+    color: var(--ink-dark);
+  }
+
+  .cta-desc {
+    margin-top: 16px;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--ink-dark);
+  }
+
+  .cta-btn-wrap {
+    margin-top: 30px;
+  }
+
+  .cta-ticker-left,
+  .cta-ticker-right {
+    position: absolute;
+    top: 128px;
+    width: 256px;
+    height: 104px;
+    background: var(--bg-dark);
+    border: 1px solid var(--border-cta-card);
+    border-radius: 12px;
+    box-shadow: var(--shadow-cta-card);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    z-index: 1;
+    will-change: transform, opacity;
+  }
+
+  .cta-ticker-left {
+    left: -48px;
+  }
+
+  .cta-ticker-right {
+    right: -48px;
+  }
+
+  /* =========================================================
+     FOOTER
+  ========================================================= */
+  .footer {
+    background: var(--bg-footer);
+    border-top: 1px solid var(--rule-dark);
+    padding: 84px 0 36px;
+  }
+
+  .footer-grid {
+    display: grid;
+    grid-template-columns: 1fr 180px 220px 160px;
+    gap: 32px;
+  }
+
+  .footer-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.4px;
+    color: var(--ink-light);
+  }
+
+  .footer-col-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink-light);
+    margin-bottom: 14px;
+  }
+
+  .footer-links {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .footer-links a {
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--ink-footer-link);
+    transition: color 150ms ease;
+  }
+
+  .footer-links a:hover {
+    color: var(--ink-light);
+  }
+
+  .footer-bottom {
+    margin-top: 56px;
+    padding-top: 28px;
+    border-top: 1px solid var(--rule-dark);
+    font-size: 12.5px;
+    line-height: 18px;
+    color: var(--muted-legal);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* =========================================================
+     MOTION STATES (progressive enhancement)
+  ========================================================= */
+  .js-ready .hero-line {
+    transform: translateY(110%);
+    transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js-ready .hero-line.is-in {
+    transform: translateY(0);
+  }
+
+  .js-ready .hero-subline {
+    opacity: 0;
+    transition: opacity 400ms ease;
+  }
+  .js-ready .hero-subline.is-in {
+    opacity: 1;
+  }
+
+  .js-ready .hero-action-item {
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 450ms ease, transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js-ready .hero-action-item.is-in {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .js-ready .screener-window {
+    opacity: 0;
+    transform: translateY(24px);
+    transition: opacity 700ms ease, transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js-ready .screener-window.is-in {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .js-ready .benefit-head {
+    opacity: 0;
+    transform: translateY(12px);
+    transition: opacity 500ms ease, transform 500ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js-ready .benefit-head.is-in {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .js-ready .idea-row {
+    opacity: 0;
+    transform: translateX(20px);
+    transition: opacity 450ms ease, transform 450ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .js-ready .idea-row.is-in {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .js-ready .cta-ticker-left {
+    transform: translateX(-32px);
+    opacity: 0.4;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease;
+  }
+  .js-ready .cta-ticker-right {
+    transform: translateX(32px);
+    opacity: 0.4;
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease;
+  }
+  .js-ready .cta-ticker-left.is-in,
+  .js-ready .cta-ticker-right.is-in {
+    transform: translateX(0);
+    opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .js-ready .hero-line,
+    .js-ready .hero-subline,
+    .js-ready .hero-action-item,
+    .js-ready .screener-window,
+    .js-ready .benefit-head,
+    .js-ready .idea-row,
+    .js-ready .cta-ticker-left,
+    .js-ready .cta-ticker-right {
+      opacity: 1 !important;
+      transform: none !important;
+      transition: none !important;
+    }
+  }
+
+  /* =========================================================
+     RESPONSIVE
+  ========================================================= */
+  @media (max-width: 900px) {
+    .hero-title {
+      font-size: 52px;
+      line-height: 56px;
+      letter-spacing: -1.8px;
+    }
+    .section-heading,
+    .how-heading,
+    .cta-heading {
+      font-size: 34px;
+      line-height: 40px;
+      letter-spacing: -1px;
+    }
+    .ticker-card {
+      flex: 0 0 210px;
+    }
+    .benefits-grid {
+      grid-template-columns: 1fr;
+      row-gap: 40px;
+    }
+    .steps-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .features-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
+    .footer-grid {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .footer-brand-col {
+      grid-column: 1 / -1;
+      margin-bottom: 12px;
+    }
+    .idea-row {
+      grid-template-columns: 44px 1fr 78px 56px 96px;
+      gap: 10px;
+      padding: 14px 16px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .nav-links {
+      display: none;
+    }
+    .hero-title {
+      font-size: 38px;
+      line-height: 42px;
+      letter-spacing: -1.2px;
+    }
+    .section-heading,
+    .how-heading,
+    .cta-heading {
+      font-size: 28px;
+      line-height: 34px;
+    }
+    .hero-actions {
+      flex-direction: column;
+      width: 100%;
+    }
+    .hero-actions a {
+      width: 100%;
+      max-width: 280px;
+    }
+    .ticker-card {
+      flex: 0 0 192px;
+    }
+    .screener-table {
+      min-width: 640px;
+    }
+    .chat-user-bubble {
+      max-width: 100%;
+    }
+    .chat-body {
+      padding: 20px;
+    }
+    .idea-row {
+      grid-template-columns: 38px 1fr auto;
+    }
+    .idea-row .signal-badge,
+    .idea-row .idea-chart {
+      display: none;
+    }
+    .steps-grid,
+    .features-grid,
+    .footer-grid {
+      grid-template-columns: 1fr;
+    }
+    .cta-ticker-left,
+    .cta-ticker-right {
+      display: none;
+    }
+  }
+</style>
+</head>
+<body>
+
+<!-- SVG Brand Gradient Definition -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="brandDiamondGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#2fd394"/>
+      <stop offset="55%" stop-color="#0fd67a"/>
+      <stop offset="100%" stop-color="#05261c"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<!-- NAVIGATION -->
+<header class="nav">
+  <div class="container nav-inner">
+    <a href="#" class="brand">
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+        <polygon points="12,2 22,12 12,22 2,12" fill="url(#brandDiamondGrad)" stroke="#187f5f" stroke-width="1.5"/>
+      </svg>
+      <span>Finance AI</span>
+    </a>
+
+    <nav class="nav-links" aria-label="Primary">
+      <a href="#screener" class="nav-link">Screener</a>
+      <a href="#ai-research" class="nav-link">AI Research</a>
+      <a href="#idea-engine" class="nav-link">Idea Engine</a>
+    </nav>
+
+    <a href="/screener" class="nav-cta">Open Screener</a>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero" id="hero">
+    <div class="container hero-content">
+      <h1 class="hero-title">
+        <span class="hero-line-mask"><span class="hero-line">Find Strong NSE Stocks</span></span>
+        <span class="hero-line-mask"><span class="hero-line">Before They Move</span></span>
+      </h1>
+      <p class="hero-subline">
+        Scan 750+ stocks, analyze financials, and get AI-powered research reports — all in one place.
+      </p>
+      <div class="hero-actions">
+        <a href="/screener" class="btn-primary hero-action-item">Open Screener</a>
+        <a href="/ideas" class="btn-secondary hero-action-item">Get AI ideas</a>
+      </div>
+    </div>
+
+    <!-- TICKER STRIP -->
+    <div class="ticker-strip-wrap" aria-label="Live NSE stock signals">
+      <div class="ticker-track" id="tickerTrack">
+        <!-- Set 1 -->
+        <div class="ticker-card">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">ITC</span>
+            </span>
+            <span class="ticker-change-top">0.00%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Unchanged</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹412.40</span>
+            <span class="ticker-delta is-flat">0.00% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">BAJFINANCE</span>
+            </span>
+            <span class="ticker-change-top">+1.68%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹1,912.50</span>
+            <span class="ticker-delta">+1.68% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">BAJAJ-AUTO</span>
+            </span>
+            <span class="ticker-change-top">+0.97%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹9,365.00</span>
+            <span class="ticker-delta">+0.97% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">HAL</span>
+            </span>
+            <span class="ticker-change-top">−1.24%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Falling</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹4,325.10</span>
+            <span class="ticker-delta is-loss">−1.24% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">LTIM</span>
+            </span>
+            <span class="ticker-change-top">+1.68%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹5,650.00</span>
+            <span class="ticker-delta">+1.68% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <!-- Set 2 (for seamless ambient crawl) -->
+        <div class="ticker-card" aria-hidden="true">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">ITC</span>
+            </span>
+            <span class="ticker-change-top">0.00%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Unchanged</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹412.40</span>
+            <span class="ticker-delta is-flat">0.00% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card" aria-hidden="true">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">BAJFINANCE</span>
+            </span>
+            <span class="ticker-change-top">+1.68%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹1,912.50</span>
+            <span class="ticker-delta">+1.68% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card" aria-hidden="true">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">BAJAJ-AUTO</span>
+            </span>
+            <span class="ticker-change-top">+0.97%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹9,365.00</span>
+            <span class="ticker-delta">+0.97% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card" aria-hidden="true">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">HAL</span>
+            </span>
+            <span class="ticker-change-top">−1.24%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Falling</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹4,325.10</span>
+            <span class="ticker-delta is-loss">−1.24% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+
+        <div class="ticker-card" aria-hidden="true">
+          <div class="ticker-row-top">
+            <span class="ticker-symbol-wrap">
+              <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+              <span class="ticker-symbol">LTIM</span>
+            </span>
+            <span class="ticker-change-top">+1.68%</span>
+          </div>
+          <div class="ticker-row-mid">
+            <span class="ticker-status">Positive</span>
+            <span class="chip-new">NEW</span>
+          </div>
+          <div class="ticker-row-bot">
+            <span class="ticker-price">₹5,650.00</span>
+            <span class="ticker-delta">+1.68% <span class="ticker-arrow">→</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENER SECTION -->
+  <section class="section-paper" id="screener">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-heading">Discover Stocks with Edge</h2>
+        <p class="section-desc">
+          Our proven methodology screens 750+ NSE stocks to identify high-probability setups that institutional traders look for.
+        </p>
+      </div>
+
+      <div class="window-frame screener-window" id="screenerWindow">
+        <div class="window-titlebar">
+          <div class="window-dots" aria-hidden="true">
+            <span class="window-dot y"></span>
+            <span class="window-dot a"></span>
+            <span class="window-dot g"></span>
+          </div>
+          <div class="window-title">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"/>
+              <line x1="12" y1="2" x2="12" y2="6"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="6" y2="12"/>
+              <line x1="18" y1="12" x2="22" y2="12"/>
+            </svg>
+            <span>Screener</span>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="screener-toolbar">
+          <div class="screener-tabs">
+            <span class="screener-tab">750 Stocks Scanned Nightly</span>
+            <span class="screener-tab">71 Technical Signals</span>
+            <span class="screener-tab">17 Combinable Filters</span>
+          </div>
+          <div class="screener-filters">
+            <button type="button" class="filter-pill is-active">Last 30 days</button>
+            <button type="button" class="filter-pill">This week</button>
+            <button type="button" class="filter-pill">Today</button>
+            <span class="filter-action">Filters</span>
+            <span class="filter-action">Sort</span>
+          </div>
+        </div>
+
+        <div class="screener-table-wrap">
+          <table class="screener-table">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Price</th>
+                <th>Change</th>
+                <th>Signal</th>
+                <th>Score</th>
+                <th>Chart (30D)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <span class="stock-pill">
+                    <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#111111"/></svg>
+                    BAJFINANCE
+                  </span>
+                </td>
+                <td class="cell-price">₹1,912.50</td>
+                <td class="cell-change is-pos">+1.68%</td>
+                <td><span class="signal-badge"><span class="signal-dot"></span>Strong</span></td>
+                <td><span class="score-val is-top">89</span></td>
+                <td>
+                  <svg class="mini-chart" viewBox="0 0 106 52" aria-label="BAJFINANCE 30D chart">
+                    <line x1="0" y1="16" x2="106" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <line x1="0" y1="34" x2="106" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <rect x="6" y="42" width="6" height="10" fill="#1f2528"/>
+                    <rect x="16" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="26" y="44" width="6" height="8" fill="#1f2528"/>
+                    <rect x="36" y="38" width="6" height="14" fill="#1f2528"/>
+                    <rect x="46" y="41" width="6" height="11" fill="#1f2528"/>
+                    <rect x="56" y="36" width="6" height="16" fill="#1f2528"/>
+                    <rect x="66" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="76" y="35" width="6" height="17" fill="#1f2528"/>
+                    <rect x="86" y="37" width="6" height="15" fill="#1f2528"/>
+                    <rect x="96" y="30" width="6" height="22" fill="#2fd394"/>
+                    <path class="chart-price-line" d="M 4 38 L 16 35 L 28 36 L 40 29 L 52 31 L 64 24 L 76 21 L 88 16 L 100 10" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="stock-pill">
+                    <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#111111"/></svg>
+                    LTIM
+                  </span>
+                </td>
+                <td class="cell-price">₹5,650.00</td>
+                <td class="cell-change is-pos">+1.68%</td>
+                <td><span class="signal-badge"><span class="signal-dot"></span>Strong</span></td>
+                <td><span class="score-val">88</span></td>
+                <td>
+                  <svg class="mini-chart" viewBox="0 0 106 52" aria-label="LTIM 30D chart">
+                    <line x1="0" y1="16" x2="106" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <line x1="0" y1="34" x2="106" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <rect x="6" y="43" width="6" height="9" fill="#1f2528"/>
+                    <rect x="16" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="26" y="42" width="6" height="10" fill="#1f2528"/>
+                    <rect x="36" y="37" width="6" height="15" fill="#1f2528"/>
+                    <rect x="46" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="56" y="38" width="6" height="14" fill="#1f2528"/>
+                    <rect x="66" y="35" width="6" height="17" fill="#1f2528"/>
+                    <rect x="76" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="86" y="34" width="6" height="18" fill="#1f2528"/>
+                    <rect x="96" y="31" width="6" height="21" fill="#2fd394"/>
+                    <path class="chart-price-line" d="M 4 36 L 16 38 L 28 32 L 40 30 L 52 26 L 64 28 L 76 20 L 88 18 L 100 12" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="stock-pill">
+                    <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#111111"/></svg>
+                    HAL
+                  </span>
+                </td>
+                <td class="cell-price">₹4,325.10</td>
+                <td class="cell-change is-neg">−1.24%</td>
+                <td><span class="signal-badge"><span class="signal-dot"></span>Strong</span></td>
+                <td><span class="score-val">85</span></td>
+                <td>
+                  <svg class="mini-chart" viewBox="0 0 106 52" aria-label="HAL 30D chart">
+                    <line x1="0" y1="16" x2="106" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <line x1="0" y1="34" x2="106" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <rect x="6" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="16" y="38" width="6" height="14" fill="#1f2528"/>
+                    <rect x="26" y="41" width="6" height="11" fill="#1f2528"/>
+                    <rect x="36" y="36" width="6" height="16" fill="#1f2528"/>
+                    <rect x="46" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="56" y="35" width="6" height="17" fill="#1f2528"/>
+                    <rect x="66" y="41" width="6" height="11" fill="#1f2528"/>
+                    <rect x="76" y="38" width="6" height="14" fill="#1f2528"/>
+                    <rect x="86" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="96" y="33" width="6" height="19" fill="#2fd394"/>
+                    <path class="chart-price-line" d="M 4 34 L 16 31 L 28 28 L 40 25 L 52 22 L 64 19 L 76 23 L 88 21 L 100 18" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="stock-pill">
+                    <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#111111"/></svg>
+                    ITC
+                  </span>
+                </td>
+                <td class="cell-price">₹412.40</td>
+                <td class="cell-change is-flat">0.00%</td>
+                <td><span class="signal-badge"><span class="signal-dot"></span>Strong</span></td>
+                <td><span class="score-val">87</span></td>
+                <td>
+                  <svg class="mini-chart" viewBox="0 0 106 52" aria-label="ITC 30D chart">
+                    <line x1="0" y1="16" x2="106" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <line x1="0" y1="34" x2="106" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <rect x="6" y="44" width="6" height="8" fill="#1f2528"/>
+                    <rect x="16" y="41" width="6" height="11" fill="#1f2528"/>
+                    <rect x="26" y="43" width="6" height="9" fill="#1f2528"/>
+                    <rect x="36" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="46" y="42" width="6" height="10" fill="#1f2528"/>
+                    <rect x="56" y="38" width="6" height="14" fill="#1f2528"/>
+                    <rect x="66" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="76" y="37" width="6" height="15" fill="#1f2528"/>
+                    <rect x="86" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="96" y="32" width="6" height="20" fill="#2fd394"/>
+                    <path class="chart-price-line" d="M 4 32 L 16 33 L 28 30 L 40 29 L 52 27 L 64 24 L 76 22 L 88 20 L 100 17" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="stock-pill">
+                    <svg width="9" height="9" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" fill="#111111"/></svg>
+                    BAJAJ-AUTO
+                  </span>
+                </td>
+                <td class="cell-price">₹9,365.00</td>
+                <td class="cell-change is-pos">+0.97%</td>
+                <td><span class="signal-badge"><span class="signal-dot"></span>Strong</span></td>
+                <td><span class="score-val">86</span></td>
+                <td>
+                  <svg class="mini-chart" viewBox="0 0 106 52" aria-label="BAJAJ-AUTO 30D chart">
+                    <line x1="0" y1="16" x2="106" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <line x1="0" y1="34" x2="106" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+                    <rect x="6" y="41" width="6" height="11" fill="#1f2528"/>
+                    <rect x="16" y="43" width="6" height="9" fill="#1f2528"/>
+                    <rect x="26" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="36" y="40" width="6" height="12" fill="#1f2528"/>
+                    <rect x="46" y="37" width="6" height="15" fill="#1f2528"/>
+                    <rect x="56" y="39" width="6" height="13" fill="#1f2528"/>
+                    <rect x="66" y="35" width="6" height="17" fill="#1f2528"/>
+                    <rect x="76" y="36" width="6" height="16" fill="#1f2528"/>
+                    <rect x="86" y="34" width="6" height="18" fill="#1f2528"/>
+                    <rect x="96" y="29" width="6" height="23" fill="#2fd394"/>
+                    <path class="chart-price-line" d="M 4 39 L 16 36 L 28 34 L 40 31 L 52 28 L 64 25 L 76 21 L 88 15 L 100 11" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Sample Signals Strip -->
+      <div class="signals-strip" aria-label="Sample technical signals">
+        <span class="signals-strip-label">Sample Signals</span>
+        <span class="signal-chip"><span class="signal-chip-dot"></span>Stage 2 trend</span>
+        <span class="signal-chip"><span class="signal-chip-dot"></span>Relative strength rank</span>
+        <span class="signal-chip"><span class="signal-chip-dot"></span>Darvas box breakout</span>
+        <span class="signal-chip"><span class="signal-chip-dot"></span>Accumulation score</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI RESEARCH AGENT SECTION -->
+  <section class="section-dark" id="ai-research">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-heading">Your Personal Research<br>Analyst, Powered by AI</h2>
+        <p class="section-desc">
+          Get comprehensive research reports on any stock — financials, peer comparison, technicals, and investment thesis — powered by AI.
+        </p>
+      </div>
+
+      <div class="chat-window">
+        <div class="chat-titlebar">
+          <div class="window-dots" aria-hidden="true">
+            <span class="window-dot y"></span>
+            <span class="window-dot a"></span>
+            <span class="window-dot g"></span>
+          </div>
+          <div class="chat-title">
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+              <polygon points="12,2 22,12 12,22 2,12" fill="#4ad39a"/>
+            </svg>
+            <span>AI Research Agent</span>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="chat-body">
+          <div class="chat-user-wrap">
+            <div class="chat-user-bubble">Analyze TCS fundamentals and compare with peers</div>
+            <span class="chat-meta">Just now</span>
+          </div>
+
+          <div class="chat-reply">
+            <div class="chat-reply-head">
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+                <polygon points="12,2 22,12 12,22 2,12" fill="#4ad39a"/>
+              </svg>
+              <span class="tag-research">RESEARCH</span>
+              <span class="chat-report-link">TCS Fundamentals Analysis</span>
+            </div>
+            <p class="chat-reply-text">
+              TCS maintains industry-leading operating margins (24.6% EBIT) and ROE above 51%, trading at 28.4x FY25E earnings versus the Nifty IT peer median of 25.1x. Free cash flow conversion remains strong at 104% of net income, supporting steady dividend yield and buybacks.
+            </p>
+          </div>
+
+          <div class="chat-input-bar">
+            <div class="chat-input-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+              </svg>
+              <span>Ask about any NSE stock...</span>
+            </div>
+            <span class="chat-send-btn" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="12" y1="19" x2="12" y2="5"/>
+                <polyline points="5 12 12 5 19 12"/>
+              </svg>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- BENEFITS GRID -->
+      <div class="benefits-grid" id="benefitsGrid">
+        <div class="benefit-item">
+          <div class="benefit-head">
+            <span class="benefit-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <circle cx="12" cy="12" r="4"/>
+                <line x1="21" y1="3" x2="15" y2="9"/>
+              </svg>
+            </span>
+            <h3 class="benefit-title">Institutional-Grade Analysis</h3>
+          </div>
+          <p class="benefit-copy">Access the same analytical frameworks used by professional trading desks — without the premium price tag.</p>
+        </div>
+
+        <div class="benefit-item">
+          <div class="benefit-head">
+            <span class="benefit-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="18" height="18" rx="2"/>
+                <polyline points="7 15 11 11 14 14 18 9"/>
+              </svg>
+            </span>
+            <h3 class="benefit-title">Comprehensive Coverage</h3>
+          </div>
+          <p class="benefit-copy">Every NSE stock analyzed across fundamentals, technicals, valuation metrics, and peer comparisons.</p>
+        </div>
+
+        <div class="benefit-item">
+          <div class="benefit-head">
+            <span class="benefit-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="8 6 2 12 8 18"/>
+                <polyline points="16 6 22 12 16 18"/>
+                <line x1="14" y1="4" x2="10" y2="20"/>
+              </svg>
+            </span>
+            <h3 class="benefit-title">Technical + Fundamental</h3>
+          </div>
+          <p class="benefit-copy">Combine chart patterns with balance sheet analysis for a complete picture of every investment opportunity.</p>
+        </div>
+
+        <div class="benefit-item">
+          <div class="benefit-head">
+            <span class="benefit-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"/>
+                <polyline points="12 7 12 12 15 14"/>
+              </svg>
+            </span>
+            <h3 class="benefit-title">Real-Time Insights</h3>
+          </div>
+          <p class="benefit-copy">Get instant analysis as markets move — no waiting for daily reports or delayed data.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- IDEA ENGINE SECTION -->
+  <section class="section-dark" id="idea-engine">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-heading">Idea Engine</h2>
+        <p class="section-desc">
+          Discover the highest-probability setups across the entire NSE — ranked by our proprietary scoring algorithm.
+        </p>
+      </div>
+
+      <div class="window-frame idea-window" id="ideaWindow">
+        <div class="window-titlebar">
+          <div class="window-dots" aria-hidden="true">
+            <span class="window-dot y"></span>
+            <span class="window-dot a"></span>
+            <span class="window-dot g"></span>
+          </div>
+          <div class="window-title">
+            <span>Idea Engine</span>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="idea-list">
+          <div class="idea-row">
+            <span class="rank-badge">1</span>
+            <span class="idea-name">BAJAJ-AUTO</span>
+            <span class="signal-badge"><span class="signal-dot"></span>Strong</span>
+            <span class="idea-score">92</span>
+            <svg class="idea-chart" viewBox="0 0 112 52" aria-label="BAJAJ-AUTO trend">
+              <line x1="0" y1="16" x2="112" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <line x1="0" y1="34" x2="112" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <path d="M 4 38 L 18 35 L 32 33 L 46 28 L 60 25 L 74 20 L 88 15 L 104 9" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="idea-row">
+            <span class="rank-badge">2</span>
+            <span class="idea-name">BAJFINANCE</span>
+            <span class="signal-badge"><span class="signal-dot"></span>Strong</span>
+            <span class="idea-score">89</span>
+            <svg class="idea-chart" viewBox="0 0 112 52" aria-label="BAJFINANCE trend">
+              <line x1="0" y1="16" x2="112" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <line x1="0" y1="34" x2="112" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <path d="M 4 36 L 18 34 L 32 35 L 46 29 L 60 27 L 74 21 L 88 18 L 104 12" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="idea-row">
+            <span class="rank-badge">3</span>
+            <span class="idea-name">HAL</span>
+            <span class="signal-badge"><span class="signal-dot"></span>Strong</span>
+            <span class="idea-score">85</span>
+            <svg class="idea-chart" viewBox="0 0 112 52" aria-label="HAL trend">
+              <line x1="0" y1="16" x2="112" y2="16" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <line x1="0" y1="34" x2="112" y2="34" stroke="#404548" stroke-width="0.6" stroke-dasharray="2 2"/>
+              <path d="M 4 34 L 18 30 L 32 27 L 46 24 L 60 22 L 74 20 L 88 22 L 104 17" fill="none" stroke="#32d496" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS SECTION -->
+  <section class="section-paper" id="how-it-works">
+    <div class="container">
+      <h2 class="how-heading">How it works</h2>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <div class="step-num-wrap">1</div>
+          <h3 class="step-title">We scan the market</h3>
+          <p class="step-copy">Every night, our system analyzes 750+ NSE stocks across 71 technical signals to identify emerging patterns.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num-wrap">2</div>
+          <h3 class="step-title">You filter &amp; sort</h3>
+          <p class="step-copy">Use 17+ combinable filters to find exactly the setups that match your trading strategy and risk profile.</p>
+        </div>
+
+        <div class="step-card">
+          <div class="step-num-wrap">3</div>
+          <h3 class="step-title">Get the full picture</h3>
+          <p class="step-copy">Open any stock for complete AI research — financials, peer comparison, technicals, and a clear investment thesis.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES SECTION -->
+  <section class="section-dark">
+    <div class="container">
+      <div class="section-header">
+        <h2 class="section-heading">Everything You Need to<br>Trade with Confidence</h2>
+      </div>
+
+      <div class="features-grid">
+        <div class="feature-card">
+          <span class="feature-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="8"/>
+              <line x1="12" y1="2" x2="12" y2="6"/>
+              <line x1="12" y1="18" x2="12" y2="22"/>
+              <line x1="2" y1="12" x2="6" y2="12"/>
+              <line x1="18" y1="12" x2="22" y2="12"/>
+            </svg>
+          </span>
+          <h3 class="feature-title">750+ Stocks Scanned</h3>
+          <p class="feature-copy">Comprehensive coverage of the National Stock Exchange.</p>
+        </div>
+
+        <div class="feature-card">
+          <span class="feature-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"/>
+              <line x1="20" y1="20" x2="16.2" y2="16.2"/>
+            </svg>
+          </span>
+          <h3 class="feature-title">71 Technical Signals</h3>
+          <p class="feature-copy">Moving averages, RSI, MACD, volume analysis — and more.</p>
+        </div>
+
+        <div class="feature-card">
+          <span class="feature-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="2 12 6 12 9 4 15 20 18 12 22 12"/>
+            </svg>
+          </span>
+          <h3 class="feature-title">Real-Time Alerts</h3>
+          <p class="feature-copy">Get notified the moment a stock enters a high-probability setup.</p>
+        </div>
+
+        <div class="feature-card">
+          <span class="feature-icon">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <circle cx="12" cy="12" r="4"/>
+              <line x1="21" y1="3" x2="15" y2="9"/>
+            </svg>
+          </span>
+          <h3 class="feature-title">Peer Comparison</h3>
+          <p class="feature-copy">See how any stock stacks up against its competitors.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CLOSING CALL TO ACTION -->
+  <section class="cta-section" id="ctaSection">
+    <div class="cta-ticker-left" id="ctaLeft" aria-hidden="true">
+      <div class="ticker-row-top">
+        <span class="ticker-symbol-wrap">
+          <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+          <span class="ticker-symbol">ITC</span>
+        </span>
+        <span class="ticker-change-top">0.00%</span>
+      </div>
+      <div class="ticker-row-mid">
+        <span class="ticker-status">Unchanged</span>
+        <span class="chip-new">NEW</span>
+      </div>
+      <div class="ticker-row-bot">
+        <span class="ticker-price">₹412.40</span>
+        <span class="ticker-delta is-flat">0.00% →</span>
+      </div>
+    </div>
+
+    <div class="cta-ticker-right" id="ctaRight" aria-hidden="true">
+      <div class="ticker-row-top">
+        <span class="ticker-symbol-wrap">
+          <svg width="10" height="10" viewBox="0 0 24 24"><polygon points="12,2 22,12 12,22 2,12" fill="#f8faf9"/></svg>
+          <span class="ticker-symbol">HAL</span>
+        </span>
+        <span class="ticker-change-top">−1.24%</span>
+      </div>
+      <div class="ticker-row-mid">
+        <span class="ticker-status">Falling</span>
+      </div>
+      <div class="ticker-row-bot">
+        <span class="ticker-price">₹4,325.10</span>
+        <span class="ticker-delta is-loss">−1.24% →</span>
+      </div>
+    </div>
+
+    <div class="container cta-inner">
+      <h2 class="cta-heading">Start Your Stock<br>Research — It's Free</h2>
+      <p class="cta-desc">No credit card required. No hidden fees. Just powerful stock research, ready to use.</p>
+      <div class="cta-btn-wrap">
+        <a href="/screener" class="btn-primary">Open Screener</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <div class="container">
+    <div class="footer-grid">
+      <div class="footer-brand-col">
+        <a href="#" class="footer-brand">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="12,2 22,12 12,22 2,12" fill="url(#brandDiamondGrad)" stroke="#187f5f" stroke-width="1.5"/>
+          </svg>
+          <span>Finance AI</span>
+        </a>
+      </div>
+
+      <div>
+        <div class="footer-col-title">Product</div>
+        <ul class="footer-links">
+          <li><a href="/screener">Screener</a></li>
+          <li><a href="#ai-research">AI Research</a></li>
+          <li><a href="/ideas">Idea Engine</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="footer-col-title">Resources</div>
+        <ul class="footer-links">
+          <li><a href="#how-it-works">Methodology</a></li>
+          <li><a href="#screener">FAQ</a></li>
+          <li><a href="#ai-research">API Docs</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <div class="footer-col-title">Company</div>
+        <ul class="footer-links">
+          <li><a href="#hero">About</a></li>
+          <li><a href="#ctaSection">Contact</a></li>
+          <li><a href="#idea-engine">Blog</a></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>© 2025 Finance AI. All rights reserved.</span>
+      <span>Not investment advice. Data is end of day.</span>
+      <span>Made for Indian investors, by Indian investors.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (prefersReduced) return;
+
+  document.documentElement.classList.add('js-ready');
+
+  // 1. On load: Hero entrance
+  const heroLines = document.querySelectorAll('.hero-line');
+  const heroSubline = document.querySelector('.hero-subline');
+  const heroActions = document.querySelectorAll('.hero-action-item');
+
+  requestAnimationFrame(() => {
+    heroLines.forEach((line, idx) => {
+      setTimeout(() => line.classList.add('is-in'), 60 + idx * 90);
+    });
+    if (heroSubline) {
+      setTimeout(() => heroSubline.classList.add('is-in'), 300);
+    }
+    heroActions.forEach((btn, idx) => {
+      setTimeout(() => btn.classList.add('is-in'), 420 + idx * 60);
+    });
+  });
+
+  // 2. Ambient ticker strip crawl while hero is in view
+  const tickerTrack = document.getElementById('tickerTrack');
+  const heroEl = document.getElementById('hero');
+  if (tickerTrack && heroEl) {
+    let offset = -34;
+    let lastTime = performance.now();
+    let heroInView = true;
+    const speed = 20; // px per second
+
+    const heroObserver = new IntersectionObserver((entries) => {
+      heroInView = entries[0].isIntersecting;
+    }, { threshold: 0.05 });
+    heroObserver.observe(heroEl);
+
+    function tick(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+      if (heroInView && !document.hidden) {
+        offset -= speed * dt;
+        const halfWidth = tickerTrack.scrollWidth / 2;
+        if (Math.abs(offset) >= halfWidth) {
+          offset += halfWidth;
+        }
+        tickerTrack.style.transform = `translate3d(${offset}px, 0, 0)`;
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // 3. Signature: Screener window rises + 5 emerald price lines plot left-to-right
+  const screenerWindow = document.getElementById('screenerWindow');
+  const priceLines = document.querySelectorAll('.chart-price-line');
+  priceLines.forEach((path) => {
+    const len = path.getTotalLength ? path.getTotalLength() : 140;
+    path.style.strokeDasharray = len;
+    path.style.strokeDashoffset = len;
+  });
+
+  if (screenerWindow) {
+    const screenerObs = new IntersectionObserver((entries, obs) => {
+      if (entries[0].isIntersecting) {
+        screenerWindow.classList.add('is-in');
+        priceLines.forEach((path, idx) => {
+          setTimeout(() => {
+            path.style.transition = 'stroke-dashoffset 900ms cubic-bezier(0.22, 1, 0.36, 1)';
+            path.style.strokeDashoffset = '0';
+          }, 220 + idx * 80);
+        });
+        obs.disconnect();
+      }
+    }, { threshold: 0.2 });
+    screenerObs.observe(screenerWindow);
+  }
+
+  // 4. Benefits: 4 circles + titles appear in reading order
+  const benefitsGrid = document.getElementById('benefitsGrid');
+  if (benefitsGrid) {
+    const benefitHeads = benefitsGrid.querySelectorAll('.benefit-head');
+    const benObs = new IntersectionObserver((entries, obs) => {
+      if (entries[0].isIntersecting) {
+        benefitHeads.forEach((el, idx) => {
+          setTimeout(() => el.classList.add('is-in'), idx * 80);
+        });
+        obs.disconnect();
+      }
+    }, { threshold: 0.2 });
+    benObs.observe(benefitsGrid);
+  }
+
+  // 5. Idea Engine: 3 ranking rows slide in from right
+  const ideaWindow = document.getElementById('ideaWindow');
+  if (ideaWindow) {
+    const ideaRows = ideaWindow.querySelectorAll('.idea-row');
+    const ideaObs = new IntersectionObserver((entries, obs) => {
+      if (entries[0].isIntersecting) {
+        ideaRows.forEach((row, idx) => {
+          setTimeout(() => row.classList.add('is-in'), idx * 100);
+        });
+        obs.disconnect();
+      }
+    }, { threshold: 0.2 });
+    ideaObs.observe(ideaWindow);
+  }
+
+  // 6. Closing call: two cropped ticker cards slide inward
+  const ctaSection = document.getElementById('ctaSection');
+  const ctaLeft = document.getElementById('ctaLeft');
+  const ctaRight = document.getElementById('ctaRight');
+  if (ctaSection && ctaLeft && ctaRight) {
+    const ctaObs = new IntersectionObserver((entries, obs) => {
+      if (entries[0].isIntersecting) {
+        ctaLeft.classList.add('is-in');
+        ctaRight.classList.add('is-in');
+        obs.disconnect();
+      }
+    }, { threshold: 0.35 });
+    ctaObs.observe(ctaSection);
+  }
+
+  // Interactive filter pills inside Screener window
+  const filterPills = document.querySelectorAll('.screener-filters .filter-pill');
+  filterPills.forEach((pill) => {
+    pill.addEventListener('click', () => {
+      filterPills.forEach((p) => p.classList.remove('is-active'));
+      pill.classList.add('is-active');
+    });
+  });
+})();
+</script>
+</body>
+</html>

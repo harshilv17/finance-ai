@@ -29,7 +29,7 @@ export default function StockPage() {
 
   return (
     <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <Link href="/" className="text-sm text-neutral-500 hover:text-accent">
+      <Link href="/screener" className="text-sm text-neutral-500 hover:text-accent">
         ← Screener
       </Link>
 

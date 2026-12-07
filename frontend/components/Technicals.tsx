@@ -27,7 +27,7 @@ export default function Technicals({ t }: { t: Row }) {
     <div className="space-y-4">
       <div className="flex items-baseline justify-between">
         <div className="text-xs uppercase tracking-wide text-neutral-500">Technicals · screener scan {t.candleDate}</div>
-        <a href="/" className="text-xs text-accent">Open screener →</a>
+        <a href="/screener" className="text-xs text-accent">Open screener →</a>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

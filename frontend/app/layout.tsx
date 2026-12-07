@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               Finance AI <span className="text-accent">·</span>{" "}
               <span className="text-neutral-500 font-normal">screener + research agent</span>
             </a>
-            <a href="/" className="text-neutral-400 hover:text-accent">Screener</a>
+            <a href="/screener" className="text-neutral-400 hover:text-accent">Screener</a>
             <a href="/ideas" className="text-neutral-400 hover:text-accent">Ideas</a>
             <a href="/algo" className="text-neutral-400 hover:text-accent">
               Algo trading <span className="text-[10px] uppercase border border-border rounded px-1 py-0.5 ml-1">soon</span>
