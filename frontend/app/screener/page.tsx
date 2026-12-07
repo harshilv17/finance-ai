@@ -241,7 +241,7 @@ export default function ScreenerPage() {
     <main className="max-w-[1600px] mx-auto px-4 py-8 space-y-6">
       <header className="flex flex-wrap items-end gap-4">
         <div className="space-y-1">
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">
+          <h1 className="font-display text-3xl font-bold tracking-tight">
             Screener <span className="text-accent">·</span>{" "}
             <span className="text-neutral-500 text-lg font-normal">{snap?.meta.universe ?? "NIFTY TOTAL MARKET"} · EOD</span>
           </h1>
@@ -361,7 +361,7 @@ export default function ScreenerPage() {
           ) : (
             <div className="overflow-x-auto border border-border rounded">
               <table className="w-full text-sm tabular-nums">
-                <thead className="bg-panel text-neutral-500 text-xs uppercase tracking-wide">
+                <thead className="bg-panel text-neutral-500 text-xs">
                   <tr>
                     <th className="px-2 py-2" />
                     {COLS.map((c) => (
@@ -503,7 +503,7 @@ function Sectors({ rows, onPick }: { rows: Row[]; onPick: (sector: string) => vo
   return (
     <div className="overflow-x-auto border border-border rounded">
       <table className="w-full text-sm tabular-nums">
-        <thead className="bg-panel text-neutral-500 text-xs uppercase tracking-wide text-right">
+        <thead className="bg-panel text-neutral-500 text-xs text-right">
           <tr>
             <th className="px-3 py-2 text-left">Sector</th>
             <th className="px-3 py-2">Stocks</th>
@@ -565,7 +565,7 @@ function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: Cap; se
   return (
     <section className="space-y-3">
       <div className="flex items-center gap-3">
-        <div className="text-xs uppercase tracking-wide text-neutral-500">Market health · {last.date}</div>
+        <div className="text-xs text-neutral-500">Market health · {last.date}</div>
         <div className="ml-auto">
           <Segment value={cap} onChange={setCap} options={CAPS.map((c) => [c, c === "all" ? "All" : c])} />
         </div>
@@ -576,7 +576,7 @@ function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: Cap; se
           const d = v != null && weekAgo[key] != null ? v - (weekAgo[key] as number) : null;
           return (
             <div key={key} className="bg-panel border border-border rounded p-3">
-              <div className="text-xs text-neutral-500 uppercase tracking-wide">{label}</div>
+              <div className="text-xs text-neutral-500">{label}</div>
               <div className="flex items-baseline gap-2 mt-1">
                 <div className="text-xl font-semibold tabular-nums">
                   {v == null ? "—" : `${v}${unit}`}

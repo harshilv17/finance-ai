@@ -15,7 +15,7 @@ const RULES: Record<string, string> = {
 function Stat({ label, value, good }: { label: string; value: string; good?: boolean | null }) {
   return (
     <div className="bg-bg border border-border rounded p-3">
-      <div className="text-xs text-neutral-500 uppercase tracking-wide">{label}</div>
+      <div className="text-xs text-neutral-500">{label}</div>
       <div className={`text-base mt-1 font-medium ${good == null ? "" : good ? "text-accent" : "text-danger"}`}>{value}</div>
     </div>
   );
@@ -26,7 +26,7 @@ export default function Technicals({ t }: { t: Row }) {
   return (
     <div className="space-y-4">
       <div className="flex items-baseline justify-between">
-        <div className="text-xs uppercase tracking-wide text-neutral-500">Technicals · screener scan {t.candleDate}</div>
+        <div className="text-xs text-neutral-500">Technicals · screener scan {t.candleDate}</div>
         <a href="/screener" className="text-xs text-accent">Open screener →</a>
       </div>
 
@@ -47,7 +47,7 @@ export default function Technicals({ t }: { t: Row }) {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
         <div className="bg-bg border border-border rounded p-3">
-          <div className="text-xs text-neutral-500 uppercase tracking-wide mb-2">Trend template</div>
+          <div className="text-xs text-neutral-500 mb-2">Trend template</div>
           <ul className="space-y-1">
             {Object.entries(t.stage2Rules).map(([k, v]) => (
               <li key={k} className="flex justify-between">
@@ -58,7 +58,7 @@ export default function Technicals({ t }: { t: Row }) {
           </ul>
         </div>
         <div className="bg-bg border border-border rounded p-3">
-          <div className="text-xs text-neutral-500 uppercase tracking-wide mb-2">
+          <div className="text-xs text-neutral-500 mb-2">
             Daily pivots · zone {t.dailyZone}
           </div>
           <div className="grid grid-cols-5 text-center tabular-nums">

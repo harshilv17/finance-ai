@@ -35,7 +35,7 @@ export default function StockPage() {
 
       <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">{row?.name ?? symbol}</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">{row?.name ?? symbol}</h1>
           <div className="text-sm text-neutral-500">
             {symbol} · NSE{row ? ` · ${row.sector} · ${row.marketCap ?? "—"} cap` : ""}
           </div>
@@ -61,7 +61,7 @@ export default function StockPage() {
         <section className="lg:col-span-3 space-y-6">
           {chart && (
             <div className="bg-panel border border-border rounded p-5">
-              <div className="text-xs uppercase tracking-wide text-neutral-500 mb-3">Price · 1Y · daily EMAs</div>
+              <div className="text-xs text-neutral-500 mb-3">Price · 1Y · daily EMAs</div>
               <PriceChart chart={chart} />
             </div>
           )}

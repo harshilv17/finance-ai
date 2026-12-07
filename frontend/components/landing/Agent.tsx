@@ -20,9 +20,8 @@ export default function Agent() {
   return (
     <section className="max-w-[1400px] mx-auto px-5 py-28 grid lg:grid-cols-2 gap-14 items-center">
       <div>
-        <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">AI research agent</p>
-        <h2 className="font-display font-extrabold tracking-[-0.03em] text-[clamp(2.25rem,5vw,4.5rem)] leading-[0.95] mt-4">
-          Ask about any stock. Get a report, not a chatbot.
+                <h2 className="font-display font-bold tracking-tight text-3xl md:text-5xl leading-tight">
+          Research any stock
         </h2>
         <p className="mt-6 text-lg text-muted max-w-lg">
           The agent decides what it needs to know, fetches it, then writes a fundamental report with the numbers it found.
@@ -40,7 +39,7 @@ export default function Agent() {
             value={sym}
             onChange={(e) => setSym(e.target.value)}
             placeholder="NSE symbol, e.g. RELIANCE"
-            className="flex-1 bg-transparent px-4 font-mono text-sm uppercase outline-none placeholder:normal-case placeholder:text-muted/70"
+            className="flex-1 bg-transparent px-4 font-mono text-sm outline-none placeholder:normal-case placeholder:text-muted/70"
           />
           <button className="rounded-full bg-brand text-bg font-semibold px-5 py-2.5 hover:bg-paper transition-colors">Research</button>
         </form>

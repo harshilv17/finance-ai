@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import StockGrid from "./StockGrid";
 import Counter from "./Counter";
-import Magnetic from "./Magnetic";
+import Link from "next/link";
 import { PLACEHOLDER, type Summary } from "./data";
 
 const ease = [0.2, 0.8, 0.2, 1] as const;
@@ -21,7 +21,7 @@ function Line({ children, delay }: { children: React.ReactNode; delay: number })
 export default function Hero({ data, missing }: { data: Summary | null; missing: boolean }) {
   const date = data ? new Date(data.meta.scanDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null;
   return (
-    <section className="relative min-h-[calc(100vh-3.5rem)] grain overflow-hidden">
+    <section className="relative min-h-[calc(100vh-4rem)] grain overflow-hidden">
       <div className="pointer-events-none absolute -top-40 right-[-10%] h-[620px] w-[620px] rounded-full bg-brand/10 blur-[120px]" />
       <div className="max-w-[1400px] mx-auto px-5 pt-16 lg:pt-24 pb-16 grid lg:grid-cols-[1.3fr_1fr] gap-12 items-center">
         <div>
@@ -29,11 +29,11 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.1 }}
-            className="font-mono text-xs uppercase tracking-[0.2em] text-brand"
+            className="text-sm text-muted"
           >
-            NSE · Nifty Total Market · {date ? `scanned after the close, ${date}` : missing ? "first scan in progress" : "loading tonight's scan"}
+            Nifty Total Market{date ? `, scanned after the close on ${date}` : missing ? ", first scan in progress" : ""}
           </motion.p>
-          <h1 className="font-display font-extrabold tracking-[-0.04em] leading-[0.92] text-[clamp(2.75rem,5.4vw,5.6rem)] mt-6">
+          <h1 className="font-display font-bold tracking-tight leading-[1.05] text-[clamp(2.5rem,4.6vw,4.5rem)] mt-4">
             <Line delay={0.15}>
               <Counter value={data?.meta.total ?? null} /> stocks in.
             </Line>
@@ -48,7 +48,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.6, duration: 0.6, ease }}
-            className="mt-8 max-w-xl text-lg text-muted leading-relaxed"
+            className="mt-6 max-w-xl text-lg text-muted leading-relaxed"
           >
             Every evening after the 3:30 PM close, Finance AI scans the whole market for trend, relative strength and
             breakouts. Filter the list, then get an AI research report on any stock.
@@ -59,12 +59,12 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             transition={{ delay: 0.75, duration: 0.6, ease }}
             className="mt-10 flex flex-wrap gap-4"
           >
-            <Magnetic href="/screener" className="inline-flex items-center gap-2 rounded-full bg-brand text-bg font-semibold px-7 py-3.5 text-base hover:bg-paper transition-colors">
+            <Link href="/screener" className="inline-flex items-center gap-2 rounded-full bg-brand text-bg font-semibold px-6 py-3 hover:bg-paper transition-colors">
               Open screener <span aria-hidden>→</span>
-            </Magnetic>
-            <Magnetic href="/ideas" className="inline-flex items-center rounded-full border border-border px-7 py-3.5 text-base hover:border-brand hover:text-brand transition-colors">
+            </Link>
+            <Link href="/ideas" className="inline-flex items-center rounded-full border border-border px-6 py-3 hover:border-brand hover:text-brand transition-colors">
               Get today&apos;s ideas
-            </Magnetic>
+            </Link>
           </motion.div>
         </div>
         <motion.div

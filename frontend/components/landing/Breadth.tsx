@@ -15,14 +15,14 @@ export default function Breadth({ point }: { point: BreadthPoint | null }) {
   ];
   return (
     <section className="max-w-[1400px] mx-auto px-5 py-28">
-      <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">Market breadth · {new Date(point.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
-      <h2 className="font-display font-extrabold tracking-[-0.03em] text-[clamp(2.25rem,5vw,4.5rem)] leading-[0.95] mt-4 max-w-3xl">
-        Is the whole market moving, or just a few names?
+      <p className="text-sm text-muted">Market breadth · {new Date(point.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</p>
+      <h2 className="font-display font-bold tracking-tight text-3xl md:text-5xl leading-tight mt-2 max-w-3xl">
+        How much of the market is rising
       </h2>
       <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {items.map(([label, v], i) => (
           <div key={label} className="rounded-2xl border border-border bg-panel/60 p-6">
-            <div className="font-display text-6xl font-extrabold tracking-tight">
+            <div className="font-display text-5xl font-bold tracking-tight">
               <Counter value={v == null ? null : Math.round(v)} />
               <span className="text-3xl text-muted">%</span>
             </div>

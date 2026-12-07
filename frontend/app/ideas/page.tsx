@@ -58,7 +58,7 @@ export default function IdeasPage() {
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
       <header className="flex items-center gap-4">
         <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight">Idea engine</h1>
+          <h1 className="font-display text-3xl font-bold tracking-tight">Idea engine</h1>
           <p className="text-sm text-neutral-500">
             Shortlists the strongest setups from the latest scan, pulls fundamentals and news for each, then ranks
             them against market breadth.
@@ -79,7 +79,7 @@ export default function IdeasPage() {
         <section className="space-y-3">
           {ideas.market && (
             <div className="bg-panel border border-border rounded p-4 text-sm text-neutral-300">
-              <span className="text-xs uppercase tracking-wide text-accent mr-2">Market</span>
+              <span className="text-xs text-accent mr-2">Market</span>
               {ideas.market}
             </div>
           )}
@@ -115,7 +115,7 @@ export default function IdeasPage() {
 
       {cands.length > 0 && (
         <section className="bg-panel border border-border rounded p-4">
-          <div className="text-xs uppercase tracking-wide text-neutral-500 mb-3">
+          <div className="text-xs text-neutral-500 mb-3">
             Shortlist · scan {scanDate}
             {running && !ideas && <span className="ml-2 animate-pulse">researching…</span>}
           </div>

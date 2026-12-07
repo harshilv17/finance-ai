@@ -18,12 +18,12 @@ export default function Nav() {
 
   return (
     <motion.nav
-      animate={{ y: hidden ? -80 : 0 }}
+      animate={{ y: hidden ? -90 : 0 }}
       transition={{ duration: 0.35, ease: [0.2, 0.8, 0.2, 1] }}
       className="fixed top-0 inset-x-0 z-50 border-b border-border/60 bg-bg/70 backdrop-blur-xl"
     >
-      <div className="max-w-[1400px] mx-auto px-5 h-14 flex items-center gap-8 text-sm">
-        <Link href="/" className="font-display font-bold text-base tracking-tight flex items-center gap-2">
+      <div className="max-w-[1400px] mx-auto px-5 h-16 flex items-center gap-10 text-[15px]">
+        <Link href="/" className="font-display font-bold text-xl tracking-tight flex items-center gap-2">
           <span className="relative flex h-2.5 w-2.5">
             <span className="absolute inline-flex h-full w-full rounded-full bg-brand opacity-60 animate-ping" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-brand" />
@@ -34,7 +34,7 @@ export default function Nav() {
           {LINKS.map(([href, label]) => {
             const on = path.startsWith(href);
             return (
-              <Link key={href} href={href} className="relative px-3 py-1.5 text-muted hover:text-paper transition-colors">
+              <Link key={href} href={href} className="relative px-4 py-2 text-muted hover:text-paper transition-colors">
                 {on && (
                   <motion.span layoutId="nav-pill" className="absolute inset-0 rounded-full bg-panel border border-border" />
                 )}
@@ -42,13 +42,13 @@ export default function Nav() {
               </Link>
             );
           })}
-          <span className="px-3 py-1.5 text-muted/60 hidden sm:inline">
-            Algo trading <span className="font-mono text-[10px] uppercase border border-border rounded px-1 py-0.5 ml-1">soon</span>
+          <span className="px-4 py-2 text-muted/60 hidden sm:inline">
+            Algo trading <span className="text-xs text-muted/70 ml-1">(soon)</span>
           </span>
         </div>
         <Link
           href="/screener"
-          className="ml-auto hidden sm:inline-flex rounded-full bg-brand text-bg font-semibold px-4 py-1.5 hover:bg-paper transition-colors"
+          className="ml-auto hidden sm:inline-flex rounded-full bg-brand text-bg font-semibold px-5 py-2 hover:bg-paper transition-colors"
         >
           Open screener
         </Link>

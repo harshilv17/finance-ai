@@ -78,7 +78,7 @@ export default function Research({ symbol }: { symbol: string }) {
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <div>
-          <div className="text-xs uppercase tracking-wide text-accent">Fundamental research agent</div>
+          <div className="text-xs text-accent">Fundamental research agent</div>
           <div className="text-xs text-neutral-500">
             Groq tool-calling loop: decides what to fetch, then writes the report
           </div>

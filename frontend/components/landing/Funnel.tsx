@@ -32,11 +32,10 @@ export default function Funnel({ data }: { data: Summary | null }) {
 
   return (
     <section ref={ref} className="relative" style={{ height: `${STEPS.length * 90 + 60}vh` }}>
-      <div className="sticky top-14 h-[calc(100vh-3.5rem)] flex items-center">
+      <div className="sticky top-16 h-[calc(100vh-4rem)] flex items-center">
         <div className="max-w-[1400px] w-full mx-auto px-5 grid lg:grid-cols-[1fr_1.1fr] gap-10 lg:gap-16 items-center">
           <div>
-            <p className="font-mono text-xs uppercase tracking-[0.2em] text-brand">How today&apos;s list is made</p>
-            <div className="font-display font-extrabold tracking-[-0.04em] text-[clamp(3.5rem,10vw,9rem)] leading-none mt-4">
+                        <div className="font-display font-bold tracking-tight text-6xl lg:text-7xl leading-none">
               <Counter value={data ? counts[step] : null} />
             </div>
             <p className="text-muted -mt-1">stocks still in</p>
@@ -48,7 +47,7 @@ export default function Funnel({ data }: { data: Summary | null }) {
                   >
                     {String(k + 1).padStart(2, "0")}
                   </span>
-                  <div className={`font-display text-xl font-semibold transition-colors duration-300 ${k === step ? "text-paper" : k < step ? "text-muted" : "text-muted/40"}`}>
+                  <div className={`text-lg font-medium transition-colors duration-300 ${k === step ? "text-paper" : k < step ? "text-muted" : "text-muted/40"}`}>
                     {s.label}
                     {data && k <= step && <span className="ml-3 font-mono text-sm text-muted">{counts[k]}</span>}
                   </div>
