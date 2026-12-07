@@ -16,7 +16,7 @@ const TOOLS = [
 export default function Agent() {
   const router = useRouter();
   const [sym, setSym] = useState("");
-  const go = (s: string) => s && router.push(`/stock/${s.trim().toUpperCase()}`);
+  const go = (s: string) => s && router.push(`/stock/${s.trim().toUpperCase()}?research=1`);
   return (
     <section className="max-w-[1400px] mx-auto px-5 py-28 grid lg:grid-cols-2 gap-14 items-center">
       <div>

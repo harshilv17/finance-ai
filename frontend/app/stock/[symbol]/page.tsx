@@ -21,6 +21,8 @@ export default function StockPage() {
   const [row, setRow] = useState<Row | null>(null);
   const [chart, setChart] = useState<Chart | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [auto, setAuto] = useState(false);
+  useEffect(() => setAuto(new URLSearchParams(window.location.search).has("research")), []);
 
   useEffect(() => {
     fetchTechnicals(symbol).then(setRow).catch((e) => setErr(String(e.message ?? e)));
@@ -71,9 +73,9 @@ export default function StockPage() {
             </div>
           )}
         </section>
-        <aside className="lg:col-span-2">
+        <aside className="lg:col-span-2 order-first lg:order-none">
           <div className="bg-panel border border-border rounded p-5 lg:sticky lg:top-6">
-            <Research symbol={symbol} />
+            <Research key={String(auto)} symbol={symbol} autoStart={auto} />
           </div>
         </aside>
       </div>

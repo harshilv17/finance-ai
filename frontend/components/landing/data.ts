@@ -13,6 +13,7 @@ export type Stock = {
   stage2: boolean;
   rsTier: string | null;
   breakout: boolean;
+  name?: string | null;
 };
 
 export type Summary = {

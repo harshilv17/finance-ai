@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { streamNdjson } from "@/lib/screener";
 
 type Event =
@@ -43,7 +43,7 @@ function Report({ text }: { text: string }) {
   );
 }
 
-export default function Research({ symbol }: { symbol: string }) {
+export default function Research({ symbol, autoStart = false }: { symbol: string; autoStart?: boolean }) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [report, setReport] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +59,15 @@ export default function Research({ symbol }: { symbol: string }) {
     else if (e.type === "report") setReport(e.text);
     else setError(e.message);
   }
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (autoStart && !started.current) {
+      started.current = true;
+      run();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
 
   async function run() {
     setSteps([]);
@@ -78,17 +87,17 @@ export default function Research({ symbol }: { symbol: string }) {
     <div className="space-y-4">
       <div className="flex items-center gap-3">
         <div>
-          <div className="text-xs text-accent">Fundamental research agent</div>
-          <div className="text-xs text-neutral-500">
-            Groq tool-calling loop: decides what to fetch, then writes the report
+          <div className="font-display text-lg font-bold">AI research report</div>
+          <div className="text-sm text-muted">
+            Reads the financials, peers, technicals and news, then writes a report.
           </div>
         </div>
         <button
           onClick={run}
           disabled={running}
-          className="ml-auto shrink-0 whitespace-nowrap bg-accent text-black font-medium px-4 py-2 rounded text-sm disabled:opacity-50"
+          className="ml-auto shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
         >
-          {running ? "Researching…" : report ? "Re-run" : "Run research"}
+          {running ? "Researching…" : report ? "Run again" : "Write report"}
         </button>
       </div>
 

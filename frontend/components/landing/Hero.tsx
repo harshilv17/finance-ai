@@ -62,8 +62,8 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             <Link href="/screener" className="inline-flex items-center gap-2 rounded-full bg-brand text-bg font-semibold px-6 py-3 hover:bg-paper transition-colors">
               Open screener <span aria-hidden>→</span>
             </Link>
-            <Link href="/ideas" className="inline-flex items-center rounded-full border border-border px-6 py-3 hover:border-brand hover:text-brand transition-colors">
-              Get today&apos;s ideas
+            <Link href="/research" className="inline-flex items-center rounded-full border border-border px-6 py-3 hover:border-brand hover:text-brand transition-colors">
+              Research a stock with AI
             </Link>
           </motion.div>
         </div>
