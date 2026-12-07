@@ -1,0 +1,104 @@
+"""Fundamental research agent: a Groq tool-calling loop.
+
+The model decides which tools to call (profile, statements, peers, technicals, news), we run
+them, feed results back, and repeat until it writes the report. Every step is yielded as an
+NDJSON event so the UI can show the agent's work live:
+    {"type": "tool", "name": ..., "args": {...}}      model asked for data
+    {"type": "result", "name": ..., "ok": bool}        tool finished
+    {"type": "report", "text": ...}                    final write-up
+    {"type": "error", "message": ...}
+"""
+from __future__ import annotations
+
+import asyncio
+import inspect
+import json
+import os
+from typing import AsyncIterator
+
+from groq import AsyncGroq, AuthenticationError
+
+from app.research.tools import SCHEMAS, TOOLS
+
+MAX_STEPS = 8  # ponytail: hard cap on model round-trips; raise if reports come back thin
+
+SYSTEM = """You are a fundamental equity research analyst for Indian listed companies (NSE).
+Research the company with your tools BEFORE writing. Minimum: company profile, annual income
+statement, annual cash flow, and peers. Use balance sheet, quarterly data, technicals, market breadth and news when
+they would change your view. Call several tools in one turn when they are independent.
+
+Then write the report with these sections, in this order:
+**Business** - what it does and how it makes money, in 2-3 lines.
+**Growth** - revenue and net profit trend across the years you fetched, with CAGR where possible.
+**Profitability & cash** - margins, ROE, operating cash flow vs net income, free cash flow.
+**Balance sheet** - debt, cash, leverage.
+**Valuation vs peers** - P/E, P/B, EV/EBITDA against named peers. Cheap, in line, or expensive, and is it justified?
+**Price & momentum** - one or two lines from technicals (Stage 2 score, RS tier vs Nifty) and whether market breadth supports it.
+**Risks** - 3 specific bullets.
+**Fundamental view** - Strong / Mixed / Weak, plus the one reason that matters most.
+
+Rules: quote actual numbers from tool results (₹ crore). Never invent a number; if data is
+missing, say so. No buy/sell/target-price calls. Under 450 words. End with "Not investment advice."
+"""
+
+
+async def _call(name: str, args: dict) -> dict:
+    fn = TOOLS.get(name)
+    if not fn:
+        return {"error": f"unknown tool {name}"}
+    try:
+        if inspect.iscoroutinefunction(fn):
+            return await fn(**args)
+        return await asyncio.to_thread(fn, **args)  # yfinance is blocking
+    except TypeError as e:
+        return {"error": f"bad arguments: {e}"}
+    except Exception as e:
+        return {"error": str(e)}
+
+
+async def research(symbol: str) -> AsyncIterator[dict]:
+    key = os.getenv("GROQ_API_KEY")
+    if not key:
+        yield {"type": "error", "message": "GROQ_API_KEY missing in backend/.env"}
+        return
+    client = AsyncGroq(api_key=key)
+    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    messages: list[dict] = [
+        {"role": "system", "content": SYSTEM},
+        {"role": "user", "content": f"Research {symbol} (NSE)."},
+    ]
+
+    for step in range(MAX_STEPS):
+        last = step == MAX_STEPS - 1
+        try:
+            resp = await client.chat.completions.create(
+                model=model, messages=messages, temperature=0.2, max_tokens=1800,
+                tools=SCHEMAS, tool_choice="none" if last else "auto",
+            )
+        except AuthenticationError:
+            yield {"type": "error", "message": "Groq API key is invalid or expired. Set GROQ_API_KEY in backend/.env."}
+            return
+        msg = resp.choices[0].message
+        if not msg.tool_calls:
+            yield {"type": "report", "text": msg.content or ""}
+            return
+
+        messages.append({"role": "assistant", "content": msg.content or "",
+                         "tool_calls": [tc.model_dump(exclude_none=True) for tc in msg.tool_calls]})
+        calls = []
+        for tc in msg.tool_calls:
+            try:
+                args = json.loads(tc.function.arguments or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            args["symbol"] = symbol  # agent researches one company; don't let it wander
+            if tc.function.name == "get_news":
+                args = {"symbol": symbol}
+            yield {"type": "tool", "name": tc.function.name, "args": args}
+            calls.append((tc, args))
+
+        results = await asyncio.gather(*(_call(tc.function.name, a) for tc, a in calls))
+        for (tc, _), res in zip(calls, results):
+            yield {"type": "result", "name": tc.function.name, "ok": "error" not in res}
+            messages.append({"role": "tool", "tool_call_id": tc.id,
+                             "content": json.dumps(res, default=str)[:12000]})

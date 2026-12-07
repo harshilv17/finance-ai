@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# third-party API response used only by the parity test; do not redistribute
+tests/fixtures/
