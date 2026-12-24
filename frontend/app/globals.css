@@ -2,24 +2,57 @@
 @tailwind components;
 @tailwind utilities;
 
+/* RGB triplets, so Tailwind can apply opacity. c1-c4 are the line colours on charts,
+   checked for colour-blind separation on each theme's panel colour. */
+:root {
+  color-scheme: dark;
+  --bg: 18 18 18;
+  --panel: 27 27 26;
+  --border: 44 43 41;
+  --paper: 236 233 227;
+  --muted: 143 139 132;
+  --brand: 240 167 58;
+  --accent: 63 191 138;
+  --danger: 226 97 79;
+  --c1: 57 135 229;
+  --c2: 217 89 38;
+  --c3: 25 158 112;
+  --c4: 201 133 0;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: 247 245 240;
+  --panel: 255 255 255;
+  --border: 222 217 207;
+  --paper: 28 27 25;
+  --muted: 104 99 91;
+  --brand: 155 90 0;
+  --accent: 14 116 78;
+  --danger: 184 54 38;
+  --c1: 42 120 214;
+  --c2: 235 104 52;
+  --c3: 27 175 122;
+  --c4: 237 161 0;
+}
+
 html,
 body {
-  background: #121212;
-  color: #ece9e3;
+  background: rgb(var(--bg));
+  color: rgb(var(--paper));
   font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
 }
 
 * {
-  border-color: #2c2b29;
+  border-color: rgb(var(--border));
 }
 
 ::selection {
-  background: #f0a73a;
-  color: #121212;
+  background: rgb(var(--brand));
+  color: rgb(var(--bg));
 }
 
 :focus-visible {
-  outline: 2px solid #f0a73a;
+  outline: 2px solid rgb(var(--brand));
   outline-offset: 3px;
   border-radius: 4px;
 }
@@ -47,7 +80,7 @@ body {
 }
 
 .grain {
-  background-image: radial-gradient(rgba(236, 233, 227, 0.05) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(var(--paper) / 0.05) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 

@@ -6,14 +6,15 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        bg: "#121212",
-        panel: "#1B1B1A",
-        border: "#2C2B29",
-        paper: "#ECE9E3",
-        muted: "#8F8B84",
-        brand: "#F0A73A",
-        accent: "#3FBF8A", // up moves
-        danger: "#E2614F", // down moves
+        // Values live in globals.css, one set per theme.
+        bg: "rgb(var(--bg) / <alpha-value>)",
+        panel: "rgb(var(--panel) / <alpha-value>)",
+        border: "rgb(var(--border) / <alpha-value>)",
+        paper: "rgb(var(--paper) / <alpha-value>)",
+        muted: "rgb(var(--muted) / <alpha-value>)",
+        brand: "rgb(var(--brand) / <alpha-value>)",
+        accent: "rgb(var(--accent) / <alpha-value>)", // up moves
+        danger: "rgb(var(--danger) / <alpha-value>)", // down moves
       },
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],

@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Segment } from "@/components/screener/ui";
+import { num, ticker, type MarketId } from "@/lib/market";
 import { streamNdjson } from "@/lib/screener";
 
 type Candidate = {
@@ -30,6 +32,7 @@ export default function IdeasPage() {
   const [ideas, setIdeas] = useState<{ market: string; picks: Pick[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [market, setMarket] = useState<MarketId>("IN");
 
   function apply(e: Event) {
     if (e.type === "candidates") {
@@ -46,7 +49,7 @@ export default function IdeasPage() {
     setError(null);
     setRunning(true);
     try {
-      await streamNdjson<Event>("/api/ideas", apply);
+      await streamNdjson<Event>(`/api/ideas?market=${market}`, apply);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -64,10 +67,13 @@ export default function IdeasPage() {
             them against market breadth.
           </p>
         </div>
+        <div className={`ml-auto shrink-0 ${running ? "pointer-events-none opacity-50" : ""}`}>
+          <Segment label="Market" value={market} onChange={setMarket} options={[["IN", "India"], ["US", "US"]]} />
+        </div>
         <button
           onClick={run}
           disabled={running}
-          className="ml-auto shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
+          className="shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
         >
           {running ? "Researching…" : ideas ? "Re-run" : "Find stocks"}
         </button>
@@ -91,7 +97,7 @@ export default function IdeasPage() {
               <div className="flex items-baseline gap-3">
                 <span className="text-muted tabular-nums">{i + 1}</span>
                 <Link href={`/stock/${p.symbol}`} className="text-lg font-semibold hover:text-brand">
-                  {p.symbol}
+                  {ticker(p.symbol)}
                 </Link>
                 <span className="text-muted">{cands.find((c) => c.symbol === p.symbol)?.name}</span>
                 <span className="ml-auto text-xs border border-border rounded px-2 py-0.5">
@@ -139,12 +145,12 @@ export default function IdeasPage() {
                       {c.ok === undefined ? "…" : c.ok ? "✓" : "✗"}
                     </span>{" "}
                     <Link href={`/stock/${c.symbol}`} className="font-medium hover:text-brand">
-                      {c.symbol}
+                      {ticker(c.symbol)}
                     </Link>
                     {c.breakoutPass && <span className="ml-2 text-xs text-accent">breakout</span>}
                   </td>
                   <td className="text-left text-muted">{c.sector}</td>
-                  <td>{c.currentClose.toLocaleString("en-IN")}</td>
+                  <td>{num(c.symbol, c.currentClose)}</td>
                   <td className={(c.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}>{c.chg1d?.toFixed(2) ?? "—"}</td>
                   <td>{c.rsRankScore ?? "—"}</td>
                   <td>{c.stage2Score}/7</td>
