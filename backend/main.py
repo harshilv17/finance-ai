@@ -1,23 +1,27 @@
 from __future__ import annotations
 
+import asyncio
+import hashlib
 import json
 import logging
 import os
+from datetime import date, timedelta
+from typing import Literal
 
-from dotenv import load_dotenv
-
-load_dotenv()
-
-from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 
 from app import alerts
+from app.algo.api import router as algo_router
 from app.research.agent import research
 from app.research.ideas import ideas
 from app.screener import engine as scr_engine
 from app.screener import job as scr_job
 from app.screener import store as scr_store
+from app.screener.markets import MARKETS, market_of
+
+MarketId = Literal["IN", "US"]
 
 app = FastAPI(title="Finance AI: screener + research agent", version="0.2.0")
 
@@ -30,6 +34,9 @@ app.add_middleware(
 )
 
 
+app.include_router(algo_router)
+
+
 # ---------- Telegram alerts ----------
 
 _bot: dict = {}
@@ -37,7 +44,7 @@ _bot: dict = {}
 
 @app.on_event("startup")
 def _register_webhook() -> None:
-    url = os.getenv("RENDER_EXTERNAL_URL")  # set by Render; absent locally, so nothing happens in dev
+    url = os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL")  # neither is set locally, so nothing happens in dev
     if not (alerts.token() and url):
         return
     try:
@@ -70,6 +77,34 @@ def health() -> dict:
     return {"ok": True}
 
 
+# ---------- sync between one person's devices ----------
+
+def _sync_key(x_sync_code: str = Header(min_length=20, max_length=80)) -> str:
+    """The code is the only credential, so only its hash is stored."""
+    return hashlib.sha256(x_sync_code.encode()).hexdigest()
+
+
+@app.get("/api/sync")
+def sync_get(key: str = Depends(_sync_key)) -> dict:
+    return {"data": scr_store.get_sync(key)}
+
+
+@app.put("/api/sync")
+async def sync_put(request: Request, key: str = Depends(_sync_key)) -> dict:
+    body = await request.body()
+    if len(body) > 300_000:
+        raise HTTPException(status_code=413, detail="Too much to sync")
+    try:
+        ok = isinstance(json.loads(body), dict)
+    except ValueError:
+        ok = False
+    if not ok:
+        raise HTTPException(status_code=400, detail="Not a JSON object")
+    if not await asyncio.to_thread(scr_store.put_sync, key, body.decode()):
+        raise HTTPException(status_code=507, detail="Sync is full")
+    return {"ok": True}
+
+
 # ---------- research agent ----------
 
 def _ndjson(events) -> StreamingResponse:
@@ -89,48 +124,52 @@ async def research_stream(symbol: str) -> StreamingResponse:
 
 
 @app.get("/api/ideas")
-async def ideas_stream(n: int = Query(8, ge=3, le=12)) -> StreamingResponse:
-    return _ndjson(ideas(n))
+async def ideas_stream(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> StreamingResponse:
+    return _ndjson(ideas(n, market))
 
 
-# ---------- screener (nightly Nifty Total Market scan; see app/screener) ----------
+# ---------- screener (nightly scan of each market; see app/screener) ----------
 
 log = logging.getLogger("screener")
 
 
 def _base(symbol: str) -> str:
-    return symbol.upper().removesuffix(".NS").removesuffix(".BO")
+    return symbol.upper().removesuffix(".NS")
 
 
 def _snapshot_row(symbol: str) -> dict | None:
+    sym = _base(symbol)
     try:
-        snap = scr_store.latest_snapshot()
+        snap = scr_store.latest_snapshot(market_of(sym))
     except Exception:  # screener storage down must not break the stock page
         return None
-    sym = _base(symbol)
     return next((r for r in snap["rows"] if r["symbol"] == sym), None) if snap else None
 
 
 @app.get("/api/scanner/snapshot")
-def scanner_snapshot() -> dict:
-    snap = scr_store.latest_snapshot()
-    if not snap:
+def scanner_snapshot(market: MarketId = "IN") -> Response:
+    """{meta, cols, rows}: each row is an array in `cols` order."""
+    wire = scr_store.latest_wire(market)
+    if not wire:
         raise HTTPException(status_code=404, detail="No snapshot yet. POST /api/scanner/run")
-    return snap
+    return Response(wire, media_type="application/json", headers={"Content-Encoding": "gzip"})
 
 
 @app.get("/api/scanner/summary")
-def scanner_summary() -> dict:
-    """Compact scan for the landing page: one small array per stock instead of 71 fields."""
+def scanner_summary(scope: Literal["core", "all"] = "core") -> dict:
+    """One small array per stock. core: the Nifty Total Market, for the landing page. all: both markets, for search."""
     snap = scr_store.latest_snapshot()
     if not snap:
         raise HTTPException(status_code=404, detail="No snapshot yet")
     cols = ["symbol", "chg1d", "sector", "cap", "close", "above200", "stage2", "rsTier", "breakout", "name"]
     rows = [[r["symbol"], r.get("chg1d"), r.get("sector"), r.get("marketCap"), r.get("currentClose"),
              bool(r.get("aboveEma200")), bool(r.get("stage2Pass")), r.get("rsTier"),
-             bool(r.get("breakoutPass") or r.get("darvasBreakout")), r.get("name")] for r in snap["rows"]]
+             bool(r.get("breakoutPass") or r.get("darvasBreakout")), r.get("name")]
+            for r in snap["rows"] + ((scr_store.latest_snapshot("US") or {"rows": []})["rows"] if scope == "all" else [])
+            if scope == "all" or r.get("marketCap") not in ("Nano", "SME")]
     breadth = scr_store.breadth_history(1)
-    return {"meta": snap["meta"], "cols": cols, "rows": rows, "breadth": breadth[-1] if breadth else None}
+    meta = {**snap["meta"], "total": len(rows), "stage2Passed": sum(r[6] for r in rows)}
+    return {"meta": meta, "cols": cols, "rows": rows, "breadth": breadth[-1] if breadth else None}
 
 
 @app.get("/api/scanner/status")
@@ -138,22 +177,22 @@ def scanner_status() -> dict:
     return scr_store.get_status()
 
 
-def _run_scan() -> None:
+def _run_scan(market: str) -> None:
     try:
-        scr_job.run()
+        scr_job.run(market)
     except Exception:
         log.exception("scan failed")
 
 
 @app.post("/api/scanner/run", status_code=202)
-def scanner_run(bg: BackgroundTasks, x_scan_token: str | None = Header(default=None)) -> dict:
+def scanner_run(bg: BackgroundTasks, market: MarketId = "IN", x_scan_token: str | None = Header(default=None)) -> dict:
     # ponytail: one shared secret; when SCAN_TOKEN is set (public deploy), only the cron can start a scan
     token = os.getenv("SCAN_TOKEN")
     if token and x_scan_token != token:
         raise HTTPException(status_code=403, detail="Scans run nightly on the public demo")
     if scr_store.R.exists(scr_store.K_LOCK):
         raise HTTPException(status_code=409, detail="Scan already running")
-    bg.add_task(_run_scan)
+    bg.add_task(_run_scan, market)
     return {"accepted": True}
 
 
@@ -166,17 +205,36 @@ def scanner_stock(symbol: str) -> dict:
 
 
 @app.get("/api/scanner/chart/{symbol}")
-def scanner_chart(symbol: str, bars: int = Query(260, ge=20, le=1500)) -> dict:
+def scanner_chart(symbol: str, bars: int = Query(260, ge=20, le=1500),
+                  tf: str = Query("D", pattern="^[DW]$")) -> dict:
     df = scr_store.load_candles(_base(symbol))
     if df.empty:
         raise HTTPException(status_code=404, detail=f"No candles for {_base(symbol)}")
-    d = scr_engine.indicators(df.set_index("d").drop(columns="symbol")).iloc[-bars:]
-    cols = ["open", "high", "low", "close", "volume", "ema20", "ema50", "ema200", "rsi", "rsiMa", "volAvg"]
+    df = df.set_index("d").drop(columns="symbol")
+    d = scr_engine.indicators(scr_engine.resample(df, "W-FRI") if tf == "W" else df).iloc[-bars:]
+    cols = ["open", "high", "low", "close", "volume", "ema10", "ema20", "ema50", "ema200", "rsi", "rsiMa", "volAvg"]
     out = d[cols].round(2).astype(object).where(d[cols].notna(), None)
     return {"symbol": _base(symbol), "dates": [x.date().isoformat() for x in d.index],
             **{c: out[c].tolist() for c in cols}}
 
 
+@app.get("/api/scanner/closes")
+def scanner_closes(on: date, market: MarketId = "IN") -> dict:
+    """Every stock's close on a past date, for the "gain since" column."""
+    return {"date": on.isoformat(), "closes": scr_store.closes_on(on, market)}
+
+
+@app.get("/api/scanner/indices")
+def scanner_indices(days: int = Query(365, ge=30, le=1825), market: MarketId = "IN") -> dict:
+    """Daily closes per index, one shared date axis, for the comparison chart."""
+    names = {sym: name for sym, name in MARKETS[market].indices.values()}
+    df = scr_store.closes_since(list(names), date.today() - timedelta(days=days))
+    wide = df.pivot(index="d", columns="symbol", values="close").ffill().round(2)
+    wide = wide.astype(object).where(wide.notna(), None)
+    return {"dates": [d.isoformat() for d in wide.index],
+            "series": [{"symbol": s, "name": names[s], "closes": wide[s].tolist()} for s in names if s in wide]}
+
+
 @app.get("/api/scanner/breadth")
-def scanner_breadth(limit: int = Query(260, ge=1, le=2000)) -> dict:
-    return {"items": scr_store.breadth_history(limit)}
+def scanner_breadth(limit: int = Query(260, ge=1, le=2000), market: MarketId = "IN") -> dict:
+    return {"items": scr_store.breadth_history(limit, market)}

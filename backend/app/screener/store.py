@@ -1,11 +1,13 @@
-"""Persistence. Postgres = source of truth (candles, snapshots, breadth). Redis = hot copy of
-the latest snapshot, job status, and a run lock so two scans never overlap."""
+"""Persistence. Postgres = source of truth (candles, snapshots, breadth). The latest snapshot of each
+market is also kept in this process. Redis = job status, and a run lock so two scans never overlap."""
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import os
-from datetime import date
+import time
+from datetime import date, datetime
 
 import pandas as pd
 import psycopg
@@ -15,10 +17,9 @@ import redis
 DB_URL = os.getenv("DATABASE_URL", "postgresql:///finance_ai")
 R = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
 
-K_SNAPSHOT, K_STATUS, K_LOCK = "screener:snapshot", "screener:status", "screener:lock"
-# ponytail: the nightly scan runs on GitHub Actions and writes Postgres directly, so the API's cached
-# copy just expires; a new scan shows up within CACHE_TTL. Pub/sub invalidation if that ever matters.
-CACHE_TTL = 600
+K_STATUS, K_LOCK = "screener:status", "screener:lock"
+CACHE_TTL = 60  # seconds between checks for a newer snapshot
+_cache: dict[str, dict] = {}  # market -> the parsed latest snapshot and its compressed wire form
 
 SCHEMA = """
 create table if not exists candles (
@@ -30,16 +31,28 @@ create table if not exists candles (
 create table if not exists universe (
     symbol text primary key, name text, sector text, cap text
 );
+alter table universe add column if not exists data jsonb;
 create table if not exists snapshots (
     id serial primary key, scan_date date not null,
     created_at timestamptz not null default now(),
     meta jsonb not null, rows jsonb not null
 );
-create table if not exists breadth (d date primary key, data jsonb not null);
+alter table snapshots add column if not exists market text not null default 'IN';
+create index if not exists snapshots_market on snapshots (market, id desc);
+create table if not exists breadth (d date not null, data jsonb not null);
+alter table breadth add column if not exists market text not null default 'IN';
+alter table breadth drop constraint if exists breadth_pkey;
+create unique index if not exists breadth_market_d on breadth (market, d);
 create table if not exists earnings (
     symbol text primary key, dates jsonb not null, fetched_at timestamptz not null default now()
 );
 create table if not exists fundamentals (
+    symbol text primary key, data jsonb not null, fetched_at timestamptz not null default now()
+);
+create table if not exists sync (
+    key text primary key, data jsonb not null, at timestamptz not null default now()
+);
+create table if not exists holdings (
     symbol text primary key, data jsonb not null, fetched_at timestamptz not null default now()
 );
 """
@@ -79,17 +92,13 @@ def upsert_candles(df: pd.DataFrame) -> int:
     return len(df)
 
 
-def load_candles(symbol: str | None = None) -> pd.DataFrame:
+def load_candles(symbols: str | list[str]) -> pd.DataFrame:
     # COPY as CSV straight into pandas: fetchall() of ~1M Decimal/date tuples needed >512 MB on the free tier.
     cols = "symbol, d, open, high, low, close, volume"
     buf = io.BytesIO()
     with db() as c, c.cursor() as cur:
-        if symbol:
-            q = psycopg.sql.SQL("copy (select {} from candles where symbol = {} order by d) to stdout with (format csv, header)").format(
-                psycopg.sql.SQL(cols), psycopg.sql.Literal(symbol))
-        else:
-            q = psycopg.sql.SQL("copy (select {} from candles order by symbol, d) to stdout with (format csv, header)").format(
-                psycopg.sql.SQL(cols))
+        q = psycopg.sql.SQL("copy (select {} from candles where symbol = any({}) order by symbol, d) to stdout with (format csv, header)").format(
+            psycopg.sql.SQL(cols), psycopg.sql.Literal([symbols] if isinstance(symbols, str) else symbols))
         with cur.copy(q) as cp:
             for chunk in cp:
                 buf.write(chunk)
@@ -98,22 +107,42 @@ def load_candles(symbol: str | None = None) -> pd.DataFrame:
     return pd.read_csv(buf, dtype={"symbol": "category", **num}, parse_dates=["d"])
 
 
+def first_date(symbols: list[str]) -> date:
+    with db() as c:
+        return c.execute("select min(d) from candles where symbol = any(%s)", (symbols,)).fetchone()[0]
+
+
+def closes_since(symbols: list[str], start: date | str) -> pd.DataFrame:
+    with db() as c:
+        rows = c.execute("select symbol, d, close from candles where symbol = any(%s) and d >= %s order by d",
+                         (symbols, start)).fetchall()
+    return pd.DataFrame(rows, columns=["symbol", "d", "close"])
+
+
+def closes_on(day: date, market: str = "IN") -> dict[str, float]:
+    """Every symbol's last close on or before `day` (looks back 10 days to skip holidays)."""
+    with db() as c:
+        return dict(c.execute("""select distinct on (symbol) symbol, round(close::numeric, 2)::float8 from candles
+                                 where d <= %s and d > %s::date - 10 and (symbol like '%%.US') = %s
+                                 order by symbol, d desc""", (day, day, market == "US")).fetchall())
+
+
 def save_universe(u: dict[str, dict]) -> None:
     with db() as c, c.cursor() as cur:
         cur.executemany(
-            """insert into universe values (%s, %s, %s, %s) on conflict (symbol) do update
-               set name=excluded.name, sector=excluded.sector, cap=excluded.cap""",
-            [(s, m["name"], m["sector"], m["cap"]) for s, m in u.items()])
+            """insert into universe (symbol, name, sector, cap, data) values (%s, %s, %s, %s, %s) on conflict (symbol) do update
+               set name=excluded.name, sector=excluded.sector, cap=excluded.cap, data=excluded.data""",
+            [(s, m["name"], m["sector"], m["cap"], json.dumps(m)) for s, m in u.items()])
+
+
+def load_universe(market: str) -> dict[str, dict]:
+    """The stock list as of the last good scan."""
+    with db() as c:
+        return dict(c.execute("select symbol, data from universe where data is not null and (symbol like '%%.US') = %s",
+                              (market == "US",)).fetchall())
 
 
 # ---------- earnings dates ----------
-
-def stale_earnings(symbols: list[str], days: int = 7) -> list[str]:
-    with db() as c:
-        fresh = {r[0] for r in c.execute(
-            "select symbol from earnings where fetched_at > now() - make_interval(days => %s)", (days,))}
-    return [s for s in symbols if s not in fresh]
-
 
 def save_earnings(symbol: str, dates: list[str]) -> None:
     with db() as c:
@@ -121,60 +150,119 @@ def save_earnings(symbol: str, dates: list[str]) -> None:
                      set dates=excluded.dates, fetched_at=now()""", (symbol, json.dumps(dates)))
 
 
+def add_earnings(dates: dict[str, list[str]]) -> None:
+    """Merge newly announced dates into what is stored, without counting it as a full refresh."""
+    known = load_earnings()
+    new = [(s, json.dumps(sorted({*known.get(s, []), *ds}))) for s, ds in dates.items() if not set(ds) <= set(known.get(s, []))]
+    with db() as c, c.cursor() as cur:
+        cur.executemany("""insert into earnings (symbol, dates, fetched_at) values (%s, %s, 'epoch')
+                           on conflict (symbol) do update set dates=excluded.dates""", new)
+
+
 def load_earnings() -> dict[str, list[str]]:
     with db() as c:
         return dict(c.execute("select symbol, dates from earnings").fetchall())
 
 
-# ---------- fundamentals (refreshed weekly; they move with quarterly results) ----------
+# ---------- slow-moving per-symbol data: fundamentals (weekly), fund holdings (quarterly) ----------
+# `table` is always one of our own constants, never user input.
 
-def stale_fundamentals(symbols: list[str], days: int = 7) -> list[str]:
+def stale(table: str, symbols: list[str], days: int) -> list[str]:
     with db() as c:
         fresh = {r[0] for r in c.execute(
-            "select symbol from fundamentals where fetched_at > now() - make_interval(days => %s)", (days,))}
+            f"select symbol from {table} where fetched_at > now() - make_interval(days => %s)", (days,))}
     return [s for s in symbols if s not in fresh]
 
 
-def save_fundamentals(symbol: str, data: dict) -> None:
+def save_json(table: str, symbol: str, data) -> None:
     with db() as c:
-        c.execute("""insert into fundamentals (symbol, data) values (%s, %s) on conflict (symbol) do update
-                     set data=excluded.data, fetched_at=now()""", (symbol, json.dumps(data)))
+        c.execute(f"""insert into {table} (symbol, data) values (%s, %s) on conflict (symbol) do update
+                      set data=excluded.data, fetched_at=now()""", (symbol, json.dumps(data)))
 
 
-def load_fundamentals() -> dict[str, dict]:
+def load_json(table: str) -> dict:
     with db() as c:
-        return {s: d for s, d in c.execute("select symbol, data from fundamentals")}
+        return dict(c.execute(f"select symbol, data from {table}").fetchall())
 
 
 # ---------- snapshot + breadth ----------
 
-def save_snapshot(meta: dict, rows: list[dict], breadth: list[dict]) -> None:
+def save_snapshot(meta: dict, rows: list[dict], breadth: list[dict], market: str = "IN") -> None:
     with db() as c, c.cursor() as cur, c.transaction():
-        cur.execute("insert into snapshots (scan_date, meta, rows) values (%s, %s, %s) returning id",
-                    (meta["scanDate"], json.dumps(meta), json.dumps(rows)))
+        cur.execute("insert into snapshots (market, scan_date, meta, rows) values (%s, %s, %s, %s) returning id",
+                    (market, meta["scanDate"], json.dumps(meta), json.dumps(rows)))
         meta["id"] = cur.fetchone()[0]
-        cur.executemany("insert into breadth values (%s, %s) on conflict (d) do update set data=excluded.data",
-                        [(b["date"], json.dumps(b)) for b in breadth])
-    R.set(K_SNAPSHOT, json.dumps({"meta": meta, "rows": rows}), ex=CACHE_TTL)
+        # The new history replaces the old over its whole span, so a day that is no longer valid goes away.
+        cur.execute("delete from breadth where market = %s and d >= %s and not d = any(%s::date[])",
+                    (market, min(b["date"] for b in breadth), [b["date"] for b in breadth]))
+        cur.executemany("""insert into breadth (market, d, data) values (%s, %s, %s)
+                           on conflict (market, d) do update set data=excluded.data""",
+                        [(market, b["date"], json.dumps(b)) for b in breadth])
 
 
-def latest_snapshot() -> dict | None:
-    """Redis first; on a cold cache fall back to Postgres and re-warm Redis."""
-    if raw := R.get(K_SNAPSHOT):
-        return json.loads(raw)
+def _latest(market: str) -> dict | None:
+    hit = _cache.get(market)
+    if hit and time.monotonic() - hit["checked"] < CACHE_TTL:
+        return hit
     with db() as c:
-        row = c.execute("select id, meta, rows from snapshots order by id desc limit 1").fetchone()
-    if not row:
-        return None
-    snap = {"meta": {**row[1], "id": row[0]}, "rows": row[2]}
-    R.set(K_SNAPSHOT, json.dumps(snap), ex=CACHE_TTL)
-    return snap
+        newest = c.execute("select max(id) from snapshots where market = %s", (market,)).fetchone()[0]
+        if newest is None:
+            return None
+        if not hit or hit["id"] != newest:
+            meta, rows = c.execute("select meta, rows from snapshots where id = %s", (newest,)).fetchone()
+            # Column names once, then plain arrays: about half the size of a list of objects.
+            cols = list(rows[0]) if rows else []
+            wire = json.dumps({"meta": {**meta, "id": newest}, "cols": cols, "rows": [[r.get(k) for k in cols] for r in rows]},
+                              separators=(",", ":"))
+            hit = {"id": newest, "snap": {"meta": {**meta, "id": newest}, "rows": rows}, "wire": gzip.compress(wire.encode(), 6)}
+            _cache[market] = hit
+    hit["checked"] = time.monotonic()
+    return hit
 
 
-def breadth_history(limit: int) -> list[dict]:
+def latest_snapshot(market: str = "IN") -> dict | None:
+    hit = _latest(market)
+    return hit and hit["snap"]
+
+
+def latest_wire(market: str) -> bytes | None:
+    """The latest snapshot as gzipped JSON, compressed once per scan rather than per visitor."""
+    hit = _latest(market)
+    return hit and hit["wire"]
+
+
+def last_scan(market: str) -> datetime | None:
+    """When the newest snapshot was taken."""
     with db() as c:
-        rows = c.execute("select data from breadth order by d desc limit %s", (limit,)).fetchall()
+        row = c.execute("select created_at from snapshots where market = %s order by id desc limit 1", (market,)).fetchone()
+    return row and row[0]
+
+
+def breadth_history(limit: int, market: str = "IN") -> list[dict]:
+    with db() as c:
+        rows = c.execute("select data from breadth where market = %s order by d desc limit %s", (market, limit)).fetchall()
     return [r[0] for r in reversed(rows)]
+
+
+# ---------- a visitor's lists, notes and setups, shared between their devices ----------
+
+MAX_SYNC_ROWS = 2000  # the site is public: a ceiling on what strangers can make it store
+
+
+def get_sync(key: str) -> dict | None:
+    with db() as c:
+        row = c.execute("select data from sync where key = %s", (key,)).fetchone()
+    return row and row[0]
+
+
+def put_sync(key: str, data: str) -> bool:
+    """False when the table is full and this key is new."""
+    with db() as c:
+        return c.execute("""insert into sync (key, data)
+                            select %(k)s, %(d)s where exists (select 1 from sync where key = %(k)s)
+                                or (select count(*) from sync) < %(max)s
+                            on conflict (key) do update set data=excluded.data, at=now()""",
+                         {"k": key, "d": data, "max": MAX_SYNC_ROWS}).rowcount == 1
 
 
 # ---------- job status + lock ----------

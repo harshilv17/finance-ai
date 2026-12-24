@@ -11,3 +11,4 @@ psycopg[binary]>=3.2
 redis>=5.0
 pytest>=8.0
 groq>=0.13.0
+kiteconnect>=5.0

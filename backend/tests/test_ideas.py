@@ -34,11 +34,11 @@ def test_pipeline_drops_invented_symbols(monkeypatch):
     fake = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
     monkeypatch.setenv("GROQ_API_KEY", "test")
     monkeypatch.setattr(ideas, "AsyncGroq", lambda **_: fake)
-    monkeypatch.setattr(ideas.store, "latest_snapshot", lambda: {"meta": {"scanDate": "2026-11-13"}, "rows": ROWS})
+    monkeypatch.setattr(ideas.store, "latest_snapshot", lambda market: {"meta": {"scanDate": "2026-11-13"}, "rows": ROWS})
     monkeypatch.setattr(ideas, "get_company_profile",
                         lambda s: {"error": "none"} if s == "MID" else {"symbol": s, "trailingPE": 20})
     monkeypatch.setattr(ideas, "get_news", news)
-    monkeypatch.setattr(ideas, "get_market_breadth", lambda: {"all": {"pctAboveEma200": 60}})
+    monkeypatch.setattr(ideas, "get_market_breadth", lambda s: {"all": {"pctAboveEma200": 60}})
 
     async def run():
         return [e async for e in ideas.ideas(2)]

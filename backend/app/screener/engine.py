@@ -13,8 +13,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-EMAS = (10, 20, 50, 150, 200)
-W_EMAS = (10, 20, 50, 200)
+EMAS = (5, 9, 10, 20, 21, 50, 100, 150, 200)  # every period the UI's EMA pickers offer
+W_EMAS = (5, 9, 10, 20, 21, 50, 100, 200)
+CROSS_PAIRS = ((5, 20), (9, 21), (10, 20), (20, 50), (50, 200))
+LOOKBACK = 5  # "happened on T .. T-4" signals
 
 
 # ---------- core indicators ----------
@@ -110,6 +112,59 @@ def darvas(d: pd.DataFrame) -> tuple[float | None, float | None, bool]:
     return top, bottom, bool(d.close.iloc[-1] > top >= d.close.iloc[-2])
 
 
+def ago(d: pd.DataFrame, hit) -> int | None:
+    """Bars since `hit(frame)` was last true as of T, T-1 .. T-4. None if not in that window."""
+    # 120 bars is far more than either pattern looks back, and keeps 5 passes per stock cheap.
+    d = d.iloc[-120 - LOOKBACK:]
+    return next((k for k in range(LOOKBACK) if hit(d.iloc[:len(d) - k])), None)
+
+
+def pivot_ago(close: pd.Series, pp: pd.Series) -> int | None:
+    """Bars since the close last crossed above that day's pivot (T .. T-4)."""
+    hit = ((close.shift(1) < pp) & (close >= pp)).iloc[-LOOKBACK:].to_numpy()[::-1]
+    return int(hit.argmax()) if hit.any() else None
+
+
+def signed_run(fast: pd.Series, slow: pd.Series) -> int:
+    """Bars since fast crossed slow: positive while above, negative while below, capped at 50."""
+    side, n = _cross(fast, slow)
+    return n if side == "bull" else -n if side == "bear" else 0
+
+
+def patterns(d: pd.DataFrame) -> list[str]:
+    """ours: textbook one- and two-bar candles on the latest bar."""
+    if len(d) < 2:
+        return []
+    o, h, l, c = (float(d[k].iloc[-1]) for k in ("open", "high", "low", "close"))
+    po, ph, pl, pc = (float(d[k].iloc[-2]) for k in ("open", "high", "low", "close"))
+    rng, body = h - l, abs(c - o)
+    if rng <= 0:
+        return []
+    up, down = h - max(o, c), min(o, c) - l
+    checks = {
+        "doji": body <= 0.1 * rng,
+        "marubozu": body >= 0.9 * rng,
+        "hammer": body > 0.1 * rng and down >= 2 * body and up <= 0.5 * body,
+        "shootingStar": body > 0.1 * rng and up >= 2 * body and down <= 0.5 * body,
+        "bullEngulf": c > o and pc < po and c >= po and o <= pc,
+        "bearEngulf": c < o and pc > po and c <= po and o >= pc,
+        "insideBar": h < ph and l > pl,
+    }
+    return [k for k, v in checks.items() if v]
+
+
+def breakout_candle(d: pd.DataFrame, look: int = 20) -> dict:
+    """ours: the latest bar in the last `look` that closed above the prior 20-bar high on
+    >= 1.5x average volume. Its day change, volume multiple and age."""
+    prior = d.high.rolling(20).max().shift(1)
+    hit = ((d.close > prior) & (d.volume >= 1.5 * d.volAvg) & (d.volume > 0)).iloc[-look:]
+    if not hit.any():
+        return {"boPct": None, "boVol": None, "boAgo": None}
+    i = len(d) - len(hit) + int(np.flatnonzero(hit.to_numpy())[-1])
+    return {"boPct": _f(_pct(d.close.iloc[i], d.close.iloc[i - 1])),
+            "boVol": _f(d.volume.iloc[i] / d.volAvg.iloc[i], 1), "boAgo": len(d) - 1 - i}
+
+
 def earnings_reaction(close: pd.Series, dates: list) -> dict:
     """Price reaction around the last results date, and the next one if known.
     ours: E-day = first bar on/after the announcement date (results often land after close,
@@ -149,7 +204,7 @@ def _cross(fast: pd.Series, slow: pd.Series) -> tuple[str, int]:
     return {1.0: "bull", -1.0: "bear"}.get(last, "none"), min(run, 50)
 
 
-def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
+def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 1e7) -> dict:
     """d/w: indicators() on daily/weekly bars. m: monthly bars. Latest-bar fields only."""
     c, h, l, o, v = d.close, d.high, d.low, d.open, d.volume
     last, close = d.iloc[-1], float(c.iloc[-1])
@@ -204,6 +259,12 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
     d_top, d_bottom, d_break = darvas(d)
     w_close, w_last = float(w.close.iloc[-1]), w.iloc[-1]
 
+    typical = (h + l + c) / 3
+    w_typical = (w.high + w.low + w.close) / 3
+    # Each day trades against the previous week's pivot. Weekly bars are labelled by their Friday,
+    # so back-filling onto daily dates gives every day its own week.
+    w_pp = w_typical.shift(1).reindex(d.index, method="bfill")
+
     daily_p = pivots(d.iloc[-2])
     weekly_p = pivots(w.iloc[-2]) if len(w) > 1 else None
     monthly_p = pivots(m.iloc[-2]) if len(m) > 1 else None
@@ -225,6 +286,12 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
         "rsiAboveMa": bool(last.rsi > last.rsiMa),
         "volume": int(v.iloc[-1]), "avgVolume20": _f(last.volAvg, 0),
         "volRatio": _f(v.iloc[-1] / last.volAvg) if last.volAvg else None,
+        "volRatio9": _f(v.iloc[-1] / v.iloc[-9:].mean()) if v.iloc[-9:].mean() else None,
+        "vol5x20": _f(v.iloc[-5:].mean() / last.volAvg) if last.volAvg else None,
+        "turnoverCr": _f(close * v.iloc[-1] / unit),
+        "crosses": {f"{a}x{b}": signed_run(d[f"ema{a}"], d[f"ema{b}"]) for a, b in CROSS_PAIRS},
+        "wCrosses": {f"{a}x{b}": signed_run(w[f"ema{a}"], w[f"ema{b}"]) for a, b in CROSS_PAIRS},
+        "rsiCrossN": signed_run(d.rsi, d.rsiMa), "wRsiCrossN": signed_run(w.rsi, w.rsiMa),
         "w52HighDist": _f(_pct(close, h.iloc[-252:].max())),
         **{f"wEma{n}": _f(w[f"ema{n}"].iloc[-1]) for n in W_EMAS},
         "wRsi": _f(w.rsi.iloc[-1], 1),
@@ -232,7 +299,13 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
         "wEmaCross": w_cross, "wEmaCrossCandles": w_cross_n,
         "dailyPivots": daily_p, "weeklyPivots": weekly_p, "monthlyPivots": monthly_p,
         "dailyZone": zone(close, daily_p),
+        "weeklyZone": zone(close, weekly_p) if weekly_p else None,
         "monthlyZone": zone(close, monthly_p) if monthly_p else None,
+        "pivotAgo": pivot_ago(c, typical.shift(1)), "wPivotAgo": pivot_ago(c, w_pp),
+        "patterns": patterns(d), "wPatterns": patterns(w),
+        # ours: three closes in a row within 1.5% of each other while above the 20 EMA.
+        "tight3": bool(np.ptp(c.iloc[-3:]) / close * 100 <= 1.5 and close > last.ema20),
+        **breakout_candle(d),
         "nr4": bool(rng.iloc[-1] == rng.iloc[-4:].min()),
         "nr7": bool(rng.iloc[-1] == rng.iloc[-7:].min()),
         "isDoji": bool(rng.iloc[-1] > 0 and abs(close - o.iloc[-1]) <= 0.1 * rng.iloc[-1]),
@@ -249,6 +322,8 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
         "crossedPivot": bool(c.iloc[-2] < daily_p["pp"] <= close),
         "fractalHigh": _f(f_level), "fractalBreakout": f_break,
         "darvasTop": _f(d_top), "darvasBottom": _f(d_bottom), "darvasBreakout": d_break,
+        "fractalAgo": ago(d, lambda x: fractal_breakout(x)[1]), "wFractalAgo": ago(w, lambda x: fractal_breakout(x)[1]),
+        "darvasAgo": ago(d, lambda x: darvas(x)[2]), "wDarvasAgo": ago(w, lambda x: darvas(x)[2]),
         "accumulationDetails": acc,
         "accumulationScore": int(sum(acc_checks)),
         "accumulationPass": sum(acc_checks) >= 4,
@@ -260,7 +335,7 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame) -> dict:
 
 def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
                    universe: dict[str, dict], breadth_days: int = 260,
-                   earnings: dict[str, list] | None = None) -> tuple[list[dict], list[dict]]:
+                   earnings: dict[str, list] | None = None, unit: float = 1e7) -> tuple[list[dict], list[dict]]:
     """frames: symbol -> raw daily OHLCV. Returns (rows, breadth history).
 
     Relative strength is cross-sectional: every symbol must be scored before any symbol can
@@ -277,18 +352,20 @@ def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
         m = resample(raw, "ME")
         meta = universe.get(sym, {})
         rows[sym] = {"symbol": sym, "name": meta.get("name"), "sector": meta.get("sector"),
-                     "marketCap": meta.get("cap"), **symbol_row(d, w, m)}
+                     "marketCap": meta.get("cap"), **symbol_row(d, w, m, unit)}
         rows[sym]["ipo"] = len(raw) < 250
         rows[sym].update(earnings_reaction(raw.close, (earnings or {}).get(sym, [])))
         daily[sym] = d
 
-    closes = pd.DataFrame({s: d.close for s, d in daily.items()}).sort_index()
+    closes = full_sessions(pd.DataFrame({s: d.close for s, d in daily.items()}).sort_index())
     idx = index_close.reindex(closes.index).ffill()
+    # Thinly traded stocks skip days; carry their last close so a gap 20 sessions back does not hide them.
+    held = closes.ffill(limit=5).where(closes.bfill().notna())
 
     # Relative strength: stock N-day return minus Nifty 50 N-day return, ranked 1-99 per date.
     rs, rank = {}, {}
     for n in (5, 20, 50):
-        rs[n] = closes.pct_change(n, fill_method=None).mul(100).sub(idx.pct_change(n, fill_method=None) * 100, axis=0)
+        rs[n] = held.pct_change(n, fill_method=None).mul(100).sub(idx.pct_change(n, fill_method=None) * 100, axis=0)
         rank[n] = (rs[n].rank(axis=1, pct=True) * 98 + 1).round()
     # ours: tier = weighted blend of ranks, long horizon weighted most.
     score = 0.2 * rank[5] + 0.3 * rank[20] + 0.5 * rank[50]
@@ -312,6 +389,46 @@ def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
     return list(rows.values()), breadth(daily, closes, idx, universe, breadth_days)
 
 
+def full_sessions(x: pd.DataFrame) -> pd.DataFrame:
+    """Drop dates when under half the usual number of stocks traded, like a special weekend session on one
+    exchange. Percentages over a handful of stocks are noise, and "20 sessions ago" must not land there."""
+    n = x.notna().sum(axis=1)
+    return x[n >= 0.5 * n.iloc[-60:].median()] if len(x) else x
+
+
+def breakout_flags(d: pd.DataFrame) -> pd.Series:
+    """symbol_row's `breakoutPass` for every bar, so breadth can chart it over time."""
+    base_high = d.high.rolling(40).max().shift(10)
+    strong = d.close.where(d.volume >= 1.5 * d.volAvg)  # NaN on normal-volume days
+    return (d.close > base_high) & (strong.rolling(10, min_periods=1).max() > base_high)
+
+
+def sector_flow(frames: dict[str, pd.DataFrame], universe: dict[str, dict], days: int = 15, unit: float = 1e7) -> dict:
+    """Traded value per sector for the last `days` sessions.
+    net = (value in rising stocks - value in falling stocks) / their total, -1..1
+    rel = the day's value / the sector's own average over the 9 sessions before it."""
+    tail = {s: d.iloc[-(days + 12):] for s, d in frames.items() if universe.get(s, {}).get("sector")}
+    close = full_sessions(pd.DataFrame({s: d.close for s, d in tail.items()}).sort_index())
+    value = close * pd.DataFrame({s: d.volume for s, d in tail.items()}).reindex(close.index) / unit
+    side = np.sign(close.diff())
+    sectors = pd.Series({s: universe[s]["sector"] for s in tail})
+
+    def by_sector(x: pd.DataFrame) -> pd.DataFrame:
+        return x.T.groupby(sectors).sum().T
+
+    total, net = by_sector(value), by_sector(value * side)
+    moved = by_sector(value.where(side != 0))
+    rel = total / total.shift(1).rolling(9).mean()
+    share = total.div(total.sum(axis=1), axis=0) * 100
+    net = net / moved.replace(0, np.nan)
+
+    def out(x: pd.DataFrame, s: str, nd: int) -> list:
+        return [_f(v, nd) for v in x[s].iloc[-days:]]
+    return {"dates": [t.date().isoformat() for t in total.index[-days:]],
+            "sectors": {s: {"value": out(total, s, 0), "share": out(share, s, 2), "net": out(net, s, 2),
+                            "rel": out(rel, s, 2)} for s in total.columns}}
+
+
 def breadth(daily: dict[str, pd.DataFrame], closes: pd.DataFrame, idx: pd.Series,
             universe: dict[str, dict], days: int) -> list[dict]:
     """Market-health time series: % of stocks above key levels, per date, per cap bucket."""
@@ -321,6 +438,9 @@ def breadth(daily: dict[str, pd.DataFrame], closes: pd.DataFrame, idx: pd.Series
     e20, e200, r = frame("ema20"), frame("ema200"), frame("rsi")
     hi252 = pd.DataFrame({s: d.high.rolling(252, min_periods=120).max() for s, d in daily.items()}).reindex(closes.index)
     chg = closes.diff()
+    hi, lo = frame("high"), frame("low")
+    pp = ((hi + lo + closes) / 3).shift(1)
+    bo = pd.DataFrame({s: breakout_flags(d) for s, d in daily.items()}).reindex(closes.index).fillna(False).astype(bool)
 
     def pct(cond, valid):
         n = valid.sum(axis=1)
@@ -334,12 +454,14 @@ def breadth(daily: dict[str, pd.DataFrame], closes: pd.DataFrame, idx: pd.Series
             "pctAboveEma200": pct(c > e200[cols], e200[cols].notna()),
             "pctRsiAbove60": pct(r[cols] > 60, r[cols].notna()),
             "pctNear52wHigh": pct(c >= 0.9 * hi252[cols], hi252[cols].notna()),
+            "pctAbovePivot": pct(c > pp[cols], pp[cols].notna()),
+            "pctBreakout": pct(bo[cols], c.notna()),
             "advDecRatio": (ups / downs.replace(0, np.nan)).round(2),
             "sampleSize": c.notna().sum(axis=1),
         })
 
     buckets = {"all": list(closes.columns)}
-    for cap in ("Large", "Mid", "Small", "Micro"):
+    for cap in ("Large", "Mid", "Small", "Micro", "Nano", "SME"):
         cols = [s for s in closes.columns if universe.get(s, {}).get("cap") == cap]
         if cols:
             buckets[cap] = cols
