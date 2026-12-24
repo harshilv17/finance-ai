@@ -101,3 +101,67 @@ def test_patterns_and_earnings():
     assert (e["lastEarn"], e["nextEarn"]) == ("2026-01-07", "2026-04-08")
     assert (e["ePrePct"], e["eDayPct"], e["ePostPct"]) == (0.0, 10.0, 10.0)
     assert engine.earnings_reaction(c, [])["lastEarn"] is None
+
+
+def test_signal_ages_and_candles():
+    c = pd.Series([10, 10, 12, 12, 12], dtype=float)
+    assert engine.pivot_ago(c, pd.Series([11.0] * 5)) == 2       # crossed above 11 two bars ago
+    assert engine.pivot_ago(c, pd.Series([20.0] * 5)) is None
+
+    d = _ohlc([10, 11, 12, 15, 12, 11, 12, 13, 21, 22], highs=[11, 12, 13, 20, 13, 12, 13, 14, 22, 23])
+    assert engine.ago(d, lambda x: engine.fractal_breakout(x)[1]) == 1  # broke out yesterday
+
+    def bars(*rows):
+        return pd.DataFrame(rows, columns=["open", "high", "low", "close"], dtype=float)
+    assert "bullEngulf" in engine.patterns(bars((10, 10.2, 8.8, 9), (8.9, 10.6, 8.8, 10.5)))
+    assert "hammer" in engine.patterns(bars((10, 11, 9, 10), (10, 10.4, 7, 10.4)))
+    assert engine.patterns(bars((10, 12, 8, 11), (10, 11, 9, 10))) == ["doji", "insideBar"]
+
+    # 40 quiet bars, then +10% on 5x volume two bars before the end.
+    q = _ohlc([100.0] * 40 + [110, 110, 110])
+    q["volume"] = [1000.0] * 40 + [5000, 1000, 1000]
+    q["volAvg"] = q.volume.rolling(20).mean()
+    b = engine.breakout_candle(q)
+    assert (b["boPct"], b["boAgo"]) == (10.0, 2) and b["boVol"] > 4
+
+
+def test_breakout_history_matches_the_row():
+    # breadth's vectorised flag must agree with symbol_row's breakoutPass on the latest bar
+    rng, dates, seen = np.random.default_rng(1), pd.bdate_range("2024-01-01", periods=300), set()
+    for _ in range(60):
+        c = 100 * np.exp(np.cumsum(rng.normal(0.001, 0.02, 300)))
+        raw = pd.DataFrame({"open": c, "high": c * 1.01, "low": c * 0.99, "close": c,
+                            "volume": rng.lognormal(10, 0.8, 300)}, index=dates)
+        d = engine.indicators(raw)
+        row = engine.symbol_row(d, engine.indicators(engine.resample(raw, "W-FRI"), emas=engine.W_EMAS),
+                                engine.resample(raw, "ME"))
+        assert bool(engine.breakout_flags(d).iloc[-1]) == row["breakoutPass"]
+        seen.add(row["breakoutPass"])
+    assert seen == {True, False}
+
+
+def test_sector_flow():
+    up, down = _ohlc([100.0] * 29 + [110]), _ohlc([100.0] * 29 + [90])
+    up["volume"] = 3e6
+    down["volume"] = 1e6
+    f = engine.sector_flow({"A": up, "B": down}, {"A": {"sector": "X"}, "B": {"sector": "X"}}, days=3)
+    x = f["sectors"]["X"]
+    assert len(f["dates"]) == 3 and x["share"][-1] == 100.0
+    assert x["net"][-1] == round((330 - 90) / (330 + 90), 2) and x["net"][0] is None  # nothing moved
+    assert x["value"][-1] == 42 and x["rel"][-1] == round(42 / 40, 2)
+
+
+def test_special_sessions_and_gaps_do_not_distort_strength():
+    dates = pd.bdate_range("2024-01-01", periods=300)
+    t = np.arange(300)
+    mk = lambda k: pd.DataFrame({"open": 100 * k ** t, "high": 101 * k ** t, "low": 99 * k ** t,  # noqa: E731
+                                 "close": 100 * k ** t, "volume": 1e6}, index=dates)
+    frames = {f"S{i}": mk(1 + i / 10_000) for i in range(10)}
+    odd = dates[-21] + pd.Timedelta(hours=1)          # a session only one stock traded in
+    frames["S0"] = pd.concat([frames["S0"], frames["S0"].iloc[[-21]].set_axis([odd])]).sort_index()
+    frames["S5"] = frames["S5"].drop(dates[-21])       # and a stock that skipped the day 20 sessions back
+    rows, breadth = engine.build_snapshot(frames, pd.Series(1000.0, index=dates), {}, breadth_days=60)
+    by = {r["symbol"]: r for r in rows}
+    ranks = [by[f"S{i}"]["rsRankScore"] for i in range(10)]
+    assert ranks == sorted(ranks) and None not in ranks
+    assert min(b["all"]["sampleSize"] for b in breadth) >= 9

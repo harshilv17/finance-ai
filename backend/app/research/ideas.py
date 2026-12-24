@@ -28,7 +28,7 @@ CARD = ("symbol", "name", "sector", "marketCap", "currentClose", "chg1d", "chg1m
 TECH = CARD + ("w52HighDist", "emaAligned", "rsi", "volRatio", "rsRankTrend", "breakoutGain", "rsHist",
                "lastEarn", "ePrePct", "eDayPct", "ePostPct", "nextEarn")
 
-SYSTEM = """You are an equity research analyst for Indian stocks (NSE). You get a shortlist of
+SYSTEM = """You are an equity research analyst. You get a shortlist of
 technically strong stocks from a screener, each with technicals, fundamentals and recent
 headlines, plus market breadth. Pick the best ideas: strong setup AND fundamentals that back it.
 Drop stocks with weak or missing fundamentals.
@@ -53,7 +53,9 @@ def setup_score(r: dict) -> float:
 
 
 def shortlist(rows: list[dict], n: int = 8) -> list[dict]:
-    return sorted(rows, key=setup_score, reverse=True)[:n]
+    # Leave out stocks too thin to buy: under 5 crore (India) or 5 million dollars (US) traded in the day.
+    liquid = [r for r in rows if (r.get("turnoverCr") is None or r["turnoverCr"] >= 5)]
+    return sorted(liquid, key=setup_score, reverse=True)[:n]
 
 
 async def _enrich(r: dict) -> tuple[str, dict, bool]:
@@ -70,12 +72,12 @@ async def _enrich(r: dict) -> tuple[str, dict, bool]:
     }, ok
 
 
-async def ideas(n: int = 8) -> AsyncIterator[dict]:
+async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
     key = os.getenv("GROQ_API_KEY")
     if not key:
         yield {"type": "error", "message": "GROQ_API_KEY missing in backend/.env"}
         return
-    snap = store.latest_snapshot()
+    snap = store.latest_snapshot(market)
     if not snap:
         yield {"type": "error", "message": "No screener snapshot yet. Run a scan first."}
         return
@@ -96,7 +98,7 @@ async def ideas(n: int = 8) -> AsyncIterator[dict]:
             response_format={"type": "json_object"},
             messages=[{"role": "system", "content": SYSTEM},
                       {"role": "user", "content": json.dumps(
-                          {"breadth": get_market_breadth(), "shortlist": data}, default=str)}],
+                          {"breadth": get_market_breadth(".US" if market == "US" else ""), "shortlist": data}, default=str)}],
         )
     except AuthenticationError:
         yield {"type": "error", "message": "The AI service is unavailable right now. Try again later."}

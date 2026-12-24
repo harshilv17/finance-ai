@@ -9,11 +9,13 @@ import hashlib
 import json
 import logging
 import os
+import sys
 from datetime import date, timedelta
 
 import httpx
 
 from app.screener import store
+from app.screener.markets import MARKETS, market_of
 
 log = logging.getLogger("alerts")
 
@@ -51,16 +53,17 @@ def init() -> None:
 
 HELP = (
     "<b>Finance AI alerts</b>\n"
-    "After each daily scan (around 4:30 PM IST, weekdays) I message you about the NSE stocks you watch: "
+    "After each day's scan I message you about the Indian and US stocks you watch: "
     "breakouts, entering or leaving a Stage 2 uptrend, moves of 5% or more, and results due soon.\n\n"
-    "/watch TCS INFY  add stocks\n/unwatch TCS  remove one\n/list  see your list\n/stop  remove everything"
+    "/watch TCS AAPL  add stocks\n/unwatch TCS  remove one\n/list  see your list\n/stop  remove everything"
 )
 
 
 def _known(symbols: list[str]) -> tuple[list[str], list[str]]:
-    snap = store.latest_snapshot()
-    have = {r["symbol"] for r in snap["rows"]} if snap else set()
-    return [s for s in symbols if s in have], [s for s in symbols if s not in have]
+    """(stored symbols, words that matched nothing). A bare name means NSE first, then US, then BSE."""
+    have = {r["symbol"] for m in MARKETS if (snap := store.latest_snapshot(m)) for r in snap["rows"]}
+    found = {s: next((x for x in (s, f"{s}.US", f"{s}.BO") if x in have), None) for s in symbols}
+    return [x for x in found.values() if x], [s for s, x in found.items() if not x]
 
 
 def handle(update: dict) -> None:
@@ -85,12 +88,12 @@ def handle(update: dict) -> None:
             if ok:
                 parts.append("Watching " + ", ".join(ok) + ". You'll hear from me after the next scan if something happens.")
             if bad:
-                parts.append("Not in the Nifty Total Market scan: " + ", ".join(bad) + ".")
+                parts.append("Not in the scan: " + ", ".join(bad) + ".")
             if not syms:
                 parts.append("Send symbols, e.g. /watch TCS INFY")
             send(chat_id, "\n".join(parts) or f"Your list is full ({MAX_WATCH} stocks).")
         elif cmd == "/unwatch":
-            for s in syms:
+            for s in _known(syms)[0]:
                 c.execute("delete from tg_watch where chat_id=%s and symbol=%s", (chat_id, s))
             send(chat_id, ("Removed " + ", ".join(syms) + ".") if syms else "Send a symbol, e.g. /unwatch TCS")
         elif cmd == "/list":
@@ -127,13 +130,13 @@ def events(now: dict, prev: dict | None, today: date) -> list[str]:
     return out
 
 
-def digest() -> int:
+def digest(market: str = "IN") -> int:
     if not token():
         log.info("TELEGRAM_BOT_TOKEN not set; skipping alerts")
         return 0
     init()
     with store.db() as c:
-        snaps = c.execute("select rows from snapshots order by id desc limit 2").fetchall()
+        snaps = c.execute("select rows from snapshots where market = %s order by id desc limit 2", (market,)).fetchall()
         watches = c.execute("select chat_id, symbol from tg_watch order by chat_id, symbol").fetchall()
     if not snaps:
         return 0
@@ -142,9 +145,9 @@ def digest() -> int:
     today = date.fromisoformat(max(r["candleDate"] for r in now.values()))
     by_chat: dict[int, list[str]] = {}
     for chat_id, sym in watches:
-        if sym in now and (ev := events(now[sym], prev.get(sym), today)):
+        if market_of(sym) == market and sym in now and (ev := events(now[sym], prev.get(sym), today)):
             by_chat.setdefault(chat_id, []).append(
-                f'<a href="{SITE}/stock/{sym}"><b>{sym}</b></a> ₹{now[sym]["currentClose"]:,} · ' + "; ".join(ev))
+                f'<a href="{SITE}/stock/{sym}"><b>{sym}</b></a> {"$" if market == "US" else "₹"}{now[sym]["currentClose"]:,} · ' + "; ".join(ev))
     for chat_id, lines in by_chat.items():
         try:
             send(chat_id, f"<b>Your watchlist after the {today:%d %b} scan</b>\n\n" + "\n".join(lines))
@@ -154,8 +157,5 @@ def digest() -> int:
 
 
 if __name__ == "__main__":
-    from dotenv import load_dotenv
-
-    load_dotenv()
     logging.basicConfig(level=logging.INFO)
-    print(json.dumps({"chatsMessaged": digest()}))
+    print(json.dumps({"chatsMessaged": digest(*sys.argv[1:2])}))

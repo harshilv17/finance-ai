@@ -22,7 +22,7 @@ from app.research.tools import SCHEMAS, TOOLS
 
 MAX_STEPS = 8  # ponytail: hard cap on model round-trips; raise if reports come back thin
 
-SYSTEM = """You are a fundamental equity research analyst for Indian listed companies (NSE).
+SYSTEM = """You are a fundamental equity research analyst for listed companies in India (NSE, BSE) and the US.
 Research the company with your tools BEFORE writing. Minimum: company profile, annual income
 statement, annual cash flow, and peers. Use balance sheet, quarterly data, technicals, market breadth and news when
 they would change your view. Call several tools in one turn when they are independent.
@@ -33,11 +33,11 @@ Then write the report with these sections, in this order:
 **Profitability & cash** - margins, ROE, operating cash flow vs net income, free cash flow.
 **Balance sheet** - debt, cash, leverage.
 **Valuation vs peers** - P/E, P/B, EV/EBITDA against named peers. Cheap, in line, or expensive, and is it justified?
-**Price & momentum** - one or two lines from technicals (Stage 2 score, RS tier vs Nifty) and whether market breadth supports it.
+**Price & momentum** - one or two lines from technicals (Stage 2 score, RS tier vs the index) and whether market breadth supports it.
 **Risks** - 3 specific bullets.
 **Fundamental view** - Strong / Mixed / Weak, plus the one reason that matters most.
 
-Rules: quote actual numbers from tool results (₹ crore). Never invent a number; if data is
+Rules: quote actual numbers from tool results, in the unit each tool states (₹ crore for India, $ million for the US; "Cr" in a field name means that unit). Never invent a number; if data is
 missing, say so. No buy/sell/target-price calls. Under 450 words. End with "Not investment advice."
 """
 
@@ -65,7 +65,7 @@ async def research(symbol: str) -> AsyncIterator[dict]:
     model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": f"Research {symbol} (NSE)."},
+        {"role": "user", "content": f"Research {symbol} ({'US' if symbol.endswith('.US') else 'BSE' if symbol.endswith('.BO') else 'NSE'})."},
     ]
 
     for step in range(MAX_STEPS):
