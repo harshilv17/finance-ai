@@ -49,7 +49,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             transition={{ delay: 0.6, duration: 0.6, ease }}
             className="mt-6 max-w-xl text-lg text-muted leading-relaxed"
           >
-            Every evening after the 3:30 PM close, Finance AI scans the whole market for trend, relative strength and
+            After each close, Finance AI scans every stock in India and the US for trend, relative strength and
             breakouts. Filter the list, then get an AI research report on any stock.
           </motion.p>
           <motion.div

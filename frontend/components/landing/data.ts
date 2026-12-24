@@ -22,11 +22,12 @@ export type Summary = {
   breadth: BreadthPoint | null;
 };
 
-export function useSummary() {
+/** "core": the 750 stocks of the Nifty Total Market, for the landing page. "all": both markets, for search. */
+export function useSummary(scope: "core" | "all" = "core") {
   const [data, setData] = useState<Summary | null>(null);
   const [missing, setMissing] = useState(false);
   useEffect(() => {
-    fetch("/api/scanner/summary", { cache: "no-store" })
+    fetch(`/api/scanner/summary?scope=${scope}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d: { meta: Summary["meta"]; cols: string[]; rows: unknown[][]; breadth: BreadthPoint | null }) => {
         const stocks = d.rows.map((r) => Object.fromEntries(d.cols.map((c, i) => [c, r[i]])) as unknown as Stock);
@@ -35,16 +36,16 @@ export function useSummary() {
         setData({ meta: d.meta, stocks, breadth: d.breadth });
       })
       .catch(() => setMissing(true));
-  }, []);
+  }, [scope]);
   return { data, missing };
 }
 
 export const fmtPct = (v: number | null) => (v == null ? "—" : `${v >= 0 ? "+" : ""}${v.toFixed(2)}%`);
 
 export function heat(chg: number | null): string {
-  if (chg == null) return "rgba(143,139,132,0.16)";
+  if (chg == null) return "rgb(var(--muted) / 0.16)";
   const a = Math.min(Math.abs(chg) / 4, 1) * 0.85 + 0.15;
-  return chg >= 0 ? `rgba(63,191,138,${a})` : `rgba(226,97,79,${a})`;
+  return chg >= 0 ? `rgb(var(--accent) / ${a})` : `rgb(var(--danger) / ${a})`;
 }
 
 export const PLACEHOLDER: Stock[] = Array.from({ length: 750 }, (_, i) => ({

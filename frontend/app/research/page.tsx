@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { fmtPct, useSummary } from "@/components/landing/data";
+import { ticker } from "@/lib/market";
 
 const STEPS = [
   ["Company profile", "What the business does, its sector, size and key ratios"],
@@ -15,22 +16,24 @@ const STEPS = [
 
 export default function ResearchPage() {
   const router = useRouter();
-  const { data } = useSummary();
+  const { data } = useSummary("all");
   const [q, setQ] = useState("");
   const open = (sym: string) => router.push(`/stock/${encodeURIComponent(sym.trim().toUpperCase())}?research=1`);
 
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t || !data) return [];
+    const size = ["Large", "Mid", "Small", "Micro", "SME", "Nano"];
     return data.stocks
       .filter((s) => s.symbol.toLowerCase().startsWith(t) || (s.name ?? "").toLowerCase().includes(t))
+      .sort((a, b) => +(ticker(b.symbol).toLowerCase() === t) - +(ticker(a.symbol).toLowerCase() === t) || size.indexOf(a.cap ?? "Nano") - size.indexOf(b.cap ?? "Nano"))
       .slice(0, 8);
   }, [q, data]);
 
   const picks = useMemo(
     () =>
       (data?.stocks ?? [])
-        .filter((s) => s.stage2 && s.rsTier === "A")
+        .filter((s) => s.stage2 && s.rsTier === "A" && s.cap !== "Nano" && s.cap !== "SME")
         .sort((a, b) => (b.chg1d ?? 0) - (a.chg1d ?? 0))
         .slice(0, 8),
     [data],
@@ -40,7 +43,7 @@ export default function ResearchPage() {
     <main className="max-w-3xl mx-auto px-5 py-16">
       <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight">AI research</h1>
       <p className="mt-3 text-lg text-muted">
-        Pick any NSE stock. The agent reads its financials, peers, technicals and news, then writes a report you can
+        Pick any Indian or US stock. The agent reads its financials, peers, technicals and news, then writes a report you can
         act on. It takes about 30 seconds.
       </p>
 
@@ -76,7 +79,7 @@ export default function ResearchPage() {
                   onClick={() => open(s.symbol)}
                   className="w-full flex items-center gap-3 rounded-xl px-3 py-2.5 text-left hover:bg-bg"
                 >
-                  <span className="font-mono text-sm w-28 shrink-0">{s.symbol}</span>
+                  <span className="font-mono text-sm w-28 shrink-0">{ticker(s.symbol)}</span>
                   <span className="text-sm text-muted truncate">{s.name}</span>
                   <span className={`ml-auto font-mono text-xs ${(s.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}`}>
                     {fmtPct(s.chg1d)}

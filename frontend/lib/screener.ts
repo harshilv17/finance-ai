@@ -1,10 +1,54 @@
 export type Pivots = { pp: number; r1: number; r2: number; s1: number; s2: number };
 
-export type Row = {
+import type { MarketId } from "./market";
+
+/** EMA periods the nightly scan stores, daily (`ema20`) and weekly (`wEma20`). */
+export const EMA_PERIODS = [5, 9, 10, 20, 21, 50, 100, 200] as const;
+export type Ema = (typeof EMA_PERIODS)[number];
+type EmaFields = Partial<Record<`ema${Ema}` | `wEma${Ema}`, number | null>>;
+
+/** Everything added after the first public scans is optional, so old snapshots still render. */
+type Added = {
+  volRatio9: number | null;
+  vol5x20: number | null;
+  turnoverCr: number | null;
+  /** Bars since the fast EMA crossed the slow one: + above, - below, capped at 50. Keys like "10x20". */
+  crosses: Record<string, number>;
+  wCrosses: Record<string, number>;
+  rsiCrossN: number;
+  wRsiCrossN: number;
+  weeklyPivots: Pivots | null;
+  weeklyZone: string | null;
+  /** Bars since the signal, 0 (latest) to 4. Null when it is older than that. */
+  pivotAgo: number | null;
+  wPivotAgo: number | null;
+  fractalAgo: number | null;
+  wFractalAgo: number | null;
+  darvasAgo: number | null;
+  wDarvasAgo: number | null;
+  patterns: string[];
+  wPatterns: string[];
+  tight3: boolean;
+  /** Latest candle to clear the 20-bar high on 1.5x volume: its day change, volume multiple, age. */
+  boPct: number | null;
+  boVol: number | null;
+  boAgo: number | null;
+  /** Mutual funds' share of the company, from the last quarterly filing. Changes are vs the quarter before. */
+  mfPct: number | null;
+  mfChg: number | null;
+  mfFunds: number | null;
+  mfFundsChg: number | null;
+  mfDate: string | null;
+  fno: boolean;
+  series: string;
+  exch: string;
+};
+
+export type Row = EmaFields & Partial<Added> & {
   symbol: string;
   name: string | null;
   sector: string | null;
-  marketCap: "Large" | "Mid" | "Small" | "Micro" | null;
+  marketCap: "Large" | "Mid" | "Small" | "Micro" | "Nano" | "SME" | null;
   candleDate: string;
   currentClose: number;
   chg1d: number | null;
@@ -86,8 +130,23 @@ export type Row = {
   divY?: number | null;
 };
 
+export type IndexRow = Pick<
+  Row,
+  | "symbol" | "name" | "currentClose" | "chg1d" | "chg1w" | "chg1m" | "w52HighDist" | "rsi" | "rsiAboveMa"
+  | "emaDistPct" | "ema10" | "ema20" | "ema50" | "ema200" | "crosses" | "dailyZone" | "weeklyZone" | "rsRankScore" | "rsHist"
+>;
+
+/** Per sector, one value per date. value: Rs crore traded. share: % of the market's value.
+ *  net: -1 (all value in falling stocks) to 1. rel: value / the sector's own prior 9-session average. */
+export type SectorFlow = {
+  dates: string[];
+  sectors: Record<string, Record<"value" | "share" | "net" | "rel", (number | null)[]>>;
+};
+
 export type Snapshot = {
   meta: {
+    indices?: IndexRow[];
+    sectorFlow?: SectorFlow;
     id: number;
     scanDate: string;
     scanTime: string;
@@ -106,6 +165,8 @@ export type BreadthBlock = {
   pctAboveEma200: number | null;
   pctRsiAbove60: number | null;
   pctNear52wHigh: number | null;
+  pctAbovePivot?: number | null;
+  pctBreakout?: number | null;
   advDecRatio: number | null;
   sampleSize: number;
 };
@@ -118,6 +179,8 @@ export type BreadthPoint = {
   Mid?: BreadthBlock;
   Small?: BreadthBlock;
   Micro?: BreadthBlock;
+  Nano?: BreadthBlock;
+  SME?: BreadthBlock;
 };
 
 export type Status = {
@@ -129,13 +192,12 @@ export type Status = {
   finishedAt?: string;
 };
 
-export type Chart = {
-  dates: string[];
-  close: (number | null)[];
-  ema20: (number | null)[];
-  ema50: (number | null)[];
-  ema200: (number | null)[];
-};
+export type Chart = { dates: string[] } & Record<
+  "open" | "high" | "low" | "close" | "volume" | "ema10" | "ema20" | "ema50" | "ema200" | "rsi" | "rsiMa",
+  (number | null)[]
+>;
+
+export type IndexHistory = { dates: string[]; series: { symbol: string; name: string; closes: (number | null)[] }[] };
 
 async function get<T>(url: string): Promise<T> {
   const r = await fetch(url, { cache: "no-store" });
@@ -143,15 +205,24 @@ async function get<T>(url: string): Promise<T> {
   return r.json();
 }
 
-export const fetchSnapshot = () => get<Snapshot>("/api/scanner/snapshot");
-export const fetchBreadth = (limit = 260) =>
-  get<{ items: BreadthPoint[] }>(`/api/scanner/breadth?limit=${limit}`).then((d) => d.items);
+/** Rows travel as arrays in `cols` order, which halves the download. Servers from before that sent objects. */
+export const fetchSnapshot = (market: MarketId) =>
+  get<{ meta: Snapshot["meta"]; cols?: string[]; rows: unknown[] }>(`/api/scanner/snapshot?market=${market}`).then(({ meta, cols, rows }) => ({
+    meta,
+    rows: (cols ? rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r as unknown[])[i]]))) : rows) as Row[],
+  }));
+export const fetchBreadth = (market: MarketId, limit = 260) =>
+  get<{ items: BreadthPoint[] }>(`/api/scanner/breadth?limit=${limit}&market=${market}`).then((d) => d.items);
 export const fetchStatus = () => get<Status>("/api/scanner/status");
 export const fetchTechnicals = (sym: string) => get<Row>(`/api/scanner/stock/${encodeURIComponent(sym)}`);
-export const fetchChart = (sym: string) => get<Chart>(`/api/scanner/chart/${encodeURIComponent(sym)}?bars=260`);
+export const fetchChart = (sym: string, tf: "D" | "W" = "D", bars = 260) =>
+  get<Chart>(`/api/scanner/chart/${encodeURIComponent(sym)}?bars=${bars}&tf=${tf}`);
+export const fetchClosesOn = (day: string, market: MarketId) =>
+  get<{ closes: Record<string, number> }>(`/api/scanner/closes?on=${day}&market=${market}`).then((d) => d.closes);
+export const fetchIndexHistory = (days: number, market: MarketId) => get<IndexHistory>(`/api/scanner/indices?days=${days}&market=${market}`);
 
-export async function runScan(): Promise<void> {
-  const r = await fetch("/api/scanner/run", { method: "POST" });
+export async function runScan(market: MarketId): Promise<void> {
+  const r = await fetch(`/api/scanner/run?market=${market}`, { method: "POST" });
   if (!r.ok && r.status !== 409) throw new Error(`Run failed (${r.status})`);
 }
 
