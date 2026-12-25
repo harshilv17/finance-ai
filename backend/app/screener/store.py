@@ -75,7 +75,9 @@ def db() -> psycopg.Connection:
 
 
 def init() -> None:
-    with db() as c:
+    """Create or update the tables. One process at a time: on a new server the API and the scheduler start together."""
+    with db() as c, c.transaction():
+        c.execute("select pg_advisory_xact_lock(20261224)")
         c.execute(SCHEMA)
 
 
@@ -269,9 +271,17 @@ def latest_wire(market: str, first: bool = False) -> tuple[int, bytes] | None:
 
 
 def keep_warm(markets) -> None:
-    """Look for a new scan in the background, more often than CACHE_TTL, so no visitor waits for the rebuild."""
+    """Look for a new scan in the background, more often than CACHE_TTL, so no visitor waits for the rebuild. Updates
+    the tables first: new code on an old database would otherwise fail on every request until the next scan."""
     def loop() -> None:
+        ready = False
         while True:
+            try:
+                if not ready:
+                    init()
+                    ready = True
+            except Exception:  # database not up yet
+                logging.getLogger("screener").warning("could not update the tables", exc_info=True)
             for m in markets:
                 try:
                     _refresh(m)

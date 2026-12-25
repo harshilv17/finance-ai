@@ -10,3 +10,7 @@ __pycache__/
 venv/
 *.tsbuildinfo
 .DS_Store
+
+# SSH key for Hostinger, never commit
+/hostinger
+/hostinger.pub
