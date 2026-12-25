@@ -1,7 +1,7 @@
 "use client";
 
 import { MARKETS, marketOf, num } from "@/lib/market";
-import type { Row } from "@/lib/screener";
+import type { FullRow } from "@/lib/screener";
 
 const RULES: Record<string, string> = {
   priceAboveSma150: "Price > SMA 150",
@@ -22,7 +22,7 @@ function Stat({ label, value, good }: { label: string; value: string; good?: boo
   );
 }
 
-export default function Technicals({ t }: { t: Row }) {
+export default function Technicals({ t }: { t: FullRow }) {
   const p = t.dailyPivots;
   return (
     <div className="space-y-4">

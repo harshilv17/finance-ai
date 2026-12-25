@@ -5,7 +5,9 @@ from __future__ import annotations
 import gzip
 import io
 import json
+import logging
 import os
+import threading
 import time
 from datetime import date, datetime
 
@@ -19,7 +21,16 @@ R = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), dec
 
 K_STATUS, K_LOCK = "screener:status", "screener:lock"
 CACHE_TTL = 60  # seconds between checks for a newer snapshot
-_cache: dict[str, dict] = {}  # market -> the parsed latest snapshot and its compressed wire form
+_cache: dict[str, dict] = {}  # market -> the parsed latest snapshot and its compressed wire forms
+
+FIRST_ROWS = 100  # what the table shows before anyone scrolls
+# Fields the list pages never read. The stock page gets a full row from /api/scanner/stock.
+NOT_LISTED = {
+    "nr4", "rs5", "rs20", "rs50", "rs5Rank", "rs20Rank", "rs50Rank", "ema150", "baseLow", "baseHigh", "avgVolume20", "candleCount",
+    "aboveEma10", "aboveEma20", "aboveEma50", "aboveEma200", "emaAligned", "wEmaAligned", "emaConverge", "fractalHigh", "darvasTop",
+    "darvasBottom", "breakoutDate", "breakoutGain", "monthlyPivots", "monthlyZone", "dailyPivots", "weeklyPivots", "stage2Rules",
+    "accumulationDetails",
+}
 
 SCHEMA = """
 create table if not exists candles (
@@ -200,21 +211,39 @@ def save_snapshot(meta: dict, rows: list[dict], breadth: list[dict], market: str
                         [(market, b["date"], json.dumps(b)) for b in breadth])
 
 
+def _listed(r: dict) -> dict:
+    """A row for the list pages. The health check needs one number out of each nested field, so those go flat."""
+    return {**{k: v for k, v in r.items() if k not in NOT_LISTED},
+            "pivot": (r.get("dailyPivots") or {}).get("pp"), "wPivot": (r.get("weeklyPivots") or {}).get("pp"),
+            "ema200Rising": (r.get("stage2Rules") or {}).get("ema200Rising"),
+            "volUpDown": (r.get("accumulationDetails") or {}).get("volUpDownRatio")}
+
+
+def pack(meta: dict, rows: list[dict]) -> bytes:
+    """Gzipped {meta, cols, data} with one array per column. Similar values side by side compress to well under
+    half the size of the same rows one after another."""
+    cols = list(rows[0]) if rows else []
+    return gzip.compress(json.dumps({"meta": meta, "cols": cols, "data": [[r.get(k) for r in rows] for k in cols]},
+                                    separators=(",", ":")).encode(), 6)
+
+
 def _latest(market: str) -> dict | None:
     hit = _cache.get(market)
-    if hit and time.monotonic() - hit["checked"] < CACHE_TTL:
-        return hit
+    return hit if hit and time.monotonic() - hit["checked"] < CACHE_TTL else _refresh(market)
+
+
+def _refresh(market: str) -> dict | None:
+    hit = _cache.get(market)
     with db() as c:
         newest = c.execute("select max(id) from snapshots where market = %s", (market,)).fetchone()[0]
         if newest is None:
             return None
         if not hit or hit["id"] != newest:
             meta, rows = c.execute("select meta, rows from snapshots where id = %s", (newest,)).fetchone()
-            # Column names once, then plain arrays: about half the size of a list of objects.
-            cols = list(rows[0]) if rows else []
-            wire = json.dumps({"meta": {**meta, "id": newest}, "cols": cols, "rows": [[r.get(k) for k in cols] for r in rows]},
-                              separators=(",", ":"))
-            hit = {"id": newest, "snap": {"meta": {**meta, "id": newest}, "rows": rows}, "wire": gzip.compress(wire.encode(), 6)}
+            meta = {**meta, "id": newest}
+            listed = [_listed(r) for r in rows]
+            first = sorted(listed, key=lambda r: -(r.get("rsRankScore") or -1))[:FIRST_ROWS]
+            hit = {"id": newest, "snap": {"meta": meta, "rows": rows}, "wire": pack(meta, listed), "first": pack(meta, first)}
             _cache[market] = hit
     hit["checked"] = time.monotonic()
     return hit
@@ -225,10 +254,23 @@ def latest_snapshot(market: str = "IN") -> dict | None:
     return hit and hit["snap"]
 
 
-def latest_wire(market: str) -> bytes | None:
-    """The latest snapshot as gzipped JSON, compressed once per scan rather than per visitor."""
+def latest_wire(market: str, first: bool = False) -> tuple[int, bytes] | None:
+    """(snapshot id, gzipped JSON), compressed once per scan rather than per visitor. `first`: only the strongest stocks."""
     hit = _latest(market)
-    return hit and hit["wire"]
+    return hit and (hit["id"], hit["first" if first else "wire"])
+
+
+def keep_warm(markets) -> None:
+    """Look for a new scan in the background, more often than CACHE_TTL, so no visitor waits for the rebuild."""
+    def loop() -> None:
+        while True:
+            for m in markets:
+                try:
+                    _refresh(m)
+                except Exception:  # database restarting; the next round tries again
+                    logging.getLogger("screener").warning("snapshot refresh failed", exc_info=True)
+            time.sleep(CACHE_TTL / 2)
+    threading.Thread(target=loop, daemon=True).start()
 
 
 def last_scan(market: str) -> datetime | None:

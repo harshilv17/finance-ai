@@ -17,7 +17,12 @@ type Added = {
   wCrosses: Record<string, number>;
   rsiCrossN: number;
   wRsiCrossN: number;
-  weeklyPivots: Pivots | null;
+  /** Middle pivot of the day and the week. */
+  pivot: number | null;
+  wPivot: number | null;
+  ema200Rising: boolean | null;
+  /** Up-day volume over down-day volume, 20 sessions. */
+  volUpDown: number | null;
   weeklyZone: string | null;
   /** Bars since the signal, 0 (latest) to 4. Null when it is older than that. */
   pivotAgo: number | null;
@@ -44,6 +49,7 @@ type Added = {
   exch: string;
 };
 
+/** One stock as the list pages get it. */
 export type Row = EmaFields & Partial<Added> & {
   symbol: string;
   name: string | null;
@@ -58,8 +64,6 @@ export type Row = EmaFields & Partial<Added> & {
   ema20: number | null;
   ema50: number | null;
   ema200: number | null;
-  emaAligned: boolean;
-  aboveEma200: boolean;
   emaCross: "bull" | "bear" | "none";
   emaCrossCandles: number;
   emaDistPct: number | null;
@@ -69,46 +73,28 @@ export type Row = EmaFields & Partial<Added> & {
   wRsi: number | null;
   volRatio: number | null;
   w52HighDist: number | null;
-  dailyPivots: Pivots;
-  monthlyPivots: Pivots | null;
   dailyZone: string;
-  monthlyZone: string | null;
   nr7: boolean;
   isDoji: boolean;
   marubozu: boolean;
-  baseHigh: number | null;
   baseDepthPct: number | null;
   breakoutPass: boolean;
-  breakoutDate: string | null;
-  breakoutGain: number | null;
   isBaseBreakout: boolean;
   accumulationScore: number;
   accumulationPass: boolean;
-  accumulationDetails: Record<string, number | null>;
-  stage2Rules: Record<string, boolean>;
   stage2Score: number;
   stage2Pass: boolean;
-  rs5: number | null;
-  rs20: number | null;
-  rs50: number | null;
-  rs20Rank: number | null;
-  rs50Rank: number | null;
   rsRankScore: number | null;
   rsTier: "A" | "B" | "C" | "D" | null;
   rsRankTrend: "up" | "down" | "flat";
   ipo: boolean;
   wEma20: number | null;
-  wEmaAligned: boolean;
   wEmaDistPct: number | null;
   wRsiAboveMa: boolean;
   wEmaCross: "bull" | "bear" | "none";
   wEmaCrossCandles: number;
-  emaConverge: boolean;
   crossedPivot: boolean;
-  fractalHigh: number | null;
   fractalBreakout: boolean;
-  darvasTop: number | null;
-  darvasBottom: number | null;
   darvasBreakout: boolean;
   /** RS rank score at T-30, T-15, T-5, T0 */
   rsHist: (number | null)[];
@@ -128,6 +114,31 @@ export type Row = EmaFields & Partial<Added> & {
   epsG?: number | null;
   de?: number | null;
   divY?: number | null;
+};
+
+/** One stock as its own page gets it, from /api/scanner/stock. */
+export type FullRow = Row & {
+  emaAligned: boolean;
+  aboveEma200: boolean;
+  dailyPivots: Pivots;
+  monthlyPivots: Pivots | null;
+  monthlyZone: string | null;
+  baseHigh: number | null;
+  breakoutDate: string | null;
+  breakoutGain: number | null;
+  accumulationDetails: Record<string, number | null>;
+  stage2Rules: Record<string, boolean>;
+  rs5: number | null;
+  rs20: number | null;
+  rs50: number | null;
+  rs20Rank: number | null;
+  rs50Rank: number | null;
+  wEmaAligned: boolean;
+  emaConverge: boolean;
+  fractalHigh: number | null;
+  darvasTop: number | null;
+  darvasBottom: number | null;
+  weeklyPivots?: Pivots | null;
 };
 
 export type IndexRow = Pick<
@@ -158,6 +169,8 @@ export type Snapshot = {
     seconds: number;
   };
   rows: Row[];
+  /** Only the strongest stocks so far; the rest are on their way. */
+  partial?: boolean;
 };
 
 export type BreadthBlock = {
@@ -199,24 +212,53 @@ export type Chart = { dates: string[] } & Record<
 
 export type IndexHistory = { dates: string[]; series: { symbol: string; name: string; closes: (number | null)[] }[] };
 
-async function get<T>(url: string): Promise<T> {
-  const r = await fetch(url, { cache: "no-store" });
+async function get<T>(url: string, cache: RequestCache = "no-store"): Promise<T> {
+  const r = await fetch(url, { cache });
   if (!r.ok) throw new Error(`${url} → ${r.status}`);
   return r.json();
 }
 
-/** Rows travel as arrays in `cols` order, which halves the download. Servers from before that sent objects. */
-export const fetchSnapshot = (market: MarketId) =>
-  get<{ meta: Snapshot["meta"]; cols?: string[]; rows: unknown[] }>(`/api/scanner/snapshot?market=${market}`).then(({ meta, cols, rows }) => ({
-    meta,
-    rows: (cols ? rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, (r as unknown[])[i]]))) : rows) as Row[],
-  }));
-export const fetchBreadth = (market: MarketId, limit = 260) =>
-  get<{ items: BreadthPoint[] }>(`/api/scanner/breadth?limit=${limit}&market=${market}`).then((d) => d.items);
+/** Tables travel as one array per column, which more than halves the download. */
+export type Packed<M> = { meta: M; cols: string[]; data: unknown[][] };
+export const unpack = <T>({ cols, data }: Packed<unknown>, from = 0, to = data[0]?.length ?? 0): T[] =>
+  Array.from({ length: to - from }, (_, i) => {
+    const row: Record<string, unknown> = {};
+    cols.forEach((c, k) => (row[c] = data[k][from + i]));
+    return row as T;
+  });
+async function fetchSnapshot(query: string): Promise<Snapshot> {
+  const p = await get<Packed<Snapshot["meta"]>>(`/api/scanner/snapshot?${query}`, "default");
+  const total = p.data[0]?.length ?? 0;
+  const rows: Row[] = [];
+  // In slices, with a gap after each, so taps still get through while 5,000 stocks are built on a slow phone.
+  for (let i = 0; i < total; i += 400) {
+    if (i) await new Promise((r) => setTimeout(r));
+    rows.push(...unpack<Row>(p, i, Math.min(i + 400, total)));
+  }
+  return { meta: p.meta, rows };
+}
+
+const kept = new Map<MarketId, Snapshot>();
+/** Calls `show` with the strongest stocks first, then with all of them. The full scan is asked for by its id, an address
+ *  whose content never changes, so the browser downloads it once per scan. Coming back in the same tab shows it at once. */
+export async function loadSnapshot(market: MarketId, show: (s: Snapshot, breadth: BreadthPoint[]) => void): Promise<void> {
+  const had = kept.get(market);
+  const breadth = fetchBreadth(market).catch(() => []);
+  const first = fetchSnapshot(`market=${market}&first=true`);
+  if (had) show(had, await breadth);
+  const { meta, rows } = await first;
+  if (had?.meta.id === meta.id) return;
+  if (!had) show({ meta, rows, partial: true }, await breadth);
+  const all = await fetchSnapshot(`market=${market}&v=${meta.id}`);
+  kept.set(market, all);
+  show(all, await breadth);
+}
+export const fetchBreadth = (market: MarketId, limit = 120) =>
+  get<{ items: BreadthPoint[] }>(`/api/scanner/breadth?limit=${limit}&market=${market}`, "default").then((d) => d.items);
 export const fetchStatus = () => get<Status>("/api/scanner/status");
-export const fetchTechnicals = (sym: string) => get<Row>(`/api/scanner/stock/${encodeURIComponent(sym)}`);
+export const fetchTechnicals = (sym: string) => get<FullRow>(`/api/scanner/stock/${encodeURIComponent(sym)}`);
 export const fetchChart = (sym: string, tf: "D" | "W" = "D", bars = 260) =>
-  get<Chart>(`/api/scanner/chart/${encodeURIComponent(sym)}?bars=${bars}&tf=${tf}`);
+  get<Chart>(`/api/scanner/chart/${encodeURIComponent(sym)}?bars=${bars}&tf=${tf}`, "default");
 export const fetchClosesOn = (day: string, market: MarketId) =>
   get<{ closes: Record<string, number> }>(`/api/scanner/closes?on=${day}&market=${market}`).then((d) => d.closes);
 export const fetchIndexHistory = (days: number, market: MarketId) => get<IndexHistory>(`/api/scanner/indices?days=${days}&market=${market}`);

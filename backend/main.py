@@ -37,6 +37,11 @@ app.add_middleware(
 app.include_router(algo_router)
 
 
+@app.on_event("startup")
+def _keep_warm() -> None:
+    scr_store.keep_warm(MARKETS)
+
+
 # ---------- Telegram alerts ----------
 
 _bot: dict = {}
@@ -147,29 +152,42 @@ def _snapshot_row(symbol: str) -> dict | None:
 
 
 @app.get("/api/scanner/snapshot")
-def scanner_snapshot(market: MarketId = "IN") -> Response:
-    """{meta, cols, rows}: each row is an array in `cols` order."""
-    wire = scr_store.latest_wire(market)
-    if not wire:
+def scanner_snapshot(market: MarketId = "IN", first: bool = False, v: int | None = None) -> Response:
+    """{meta, cols, data}: `data` holds one array per column. first: only the 100 strongest stocks, to show at once.
+    v: the snapshot id the caller expects. That address never changes content, so browsers may keep it."""
+    found = scr_store.latest_wire(market, first)
+    if not found:
         raise HTTPException(status_code=404, detail="No snapshot yet. POST /api/scanner/run")
-    return Response(wire, media_type="application/json", headers={"Content-Encoding": "gzip"})
+    id_, wire = found
+    keep = "public, max-age=604800, immutable" if v == id_ and not first else "no-cache"
+    return Response(wire, media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": keep})
+
+
+_summaries: dict[tuple, bytes] = {}  # (scope, snapshot ids) -> response body
 
 
 @app.get("/api/scanner/summary")
-def scanner_summary(scope: Literal["core", "all"] = "core") -> dict:
-    """One small array per stock. core: the Nifty Total Market, for the landing page. all: both markets, for search."""
-    snap = scr_store.latest_snapshot()
-    if not snap:
+def scanner_summary(scope: Literal["core", "all"] = "core") -> Response:
+    """A few fields per stock. core: the Nifty Total Market, for the landing page. all: both markets, for search."""
+    snaps = [s for m in (MARKETS if scope == "all" else ["IN"]) if (s := scr_store.latest_snapshot(m))]
+    if not snaps:
         raise HTTPException(status_code=404, detail="No snapshot yet")
-    cols = ["symbol", "chg1d", "sector", "cap", "close", "above200", "stage2", "rsTier", "breakout", "name"]
-    rows = [[r["symbol"], r.get("chg1d"), r.get("sector"), r.get("marketCap"), r.get("currentClose"),
-             bool(r.get("aboveEma200")), bool(r.get("stage2Pass")), r.get("rsTier"),
-             bool(r.get("breakoutPass") or r.get("darvasBreakout")), r.get("name")]
-            for r in snap["rows"] + ((scr_store.latest_snapshot("US") or {"rows": []})["rows"] if scope == "all" else [])
-            if scope == "all" or r.get("marketCap") not in ("Nano", "SME")]
-    breadth = scr_store.breadth_history(1)
-    meta = {**snap["meta"], "total": len(rows), "stage2Passed": sum(r[6] for r in rows)}
-    return {"meta": meta, "cols": cols, "rows": rows, "breadth": breadth[-1] if breadth else None}
+    key = (scope, *(s["meta"]["id"] for s in snaps))
+    if key not in _summaries:
+        rows = [{"symbol": r["symbol"], "name": r.get("name"), "cap": r.get("marketCap"), "chg1d": r.get("chg1d"),
+                 "stage2": bool(r.get("stage2Pass")), "rsTier": r.get("rsTier"),
+                 **({} if scope == "all" else {
+                     "sector": r.get("sector"), "close": r.get("currentClose"), "above200": bool(r.get("aboveEma200")),
+                     "breakout": bool(r.get("breakoutPass") or r.get("darvasBreakout"))})}
+                for s in snaps for r in s["rows"] if scope == "all" or r.get("marketCap") not in ("Nano", "SME")]
+        meta = {"scanDate": snaps[0]["meta"]["scanDate"], "universe": snaps[0]["meta"]["universe"], "total": len(rows),
+                "stage2Passed": sum(r["stage2"] for r in rows), "breadth": (scr_store.breadth_history(1) or [None])[-1]}
+        for old in [k for k in _summaries if k[0] == scope]:
+            del _summaries[old]
+        _summaries[key] = scr_store.pack(meta, rows)
+    # Shown from the browser's copy at once, and refreshed behind the scenes when it is over ten minutes old.
+    return Response(_summaries[key], media_type="application/json", headers={
+        "Content-Encoding": "gzip", "Cache-Control": "public, max-age=600, stale-while-revalidate=86400"})
 
 
 @app.get("/api/scanner/status")

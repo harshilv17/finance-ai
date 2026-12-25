@@ -1,6 +1,5 @@
 "use client";
 
-import { Line, LineChart, ResponsiveContainer, YAxis } from "recharts";
 import { CAPS, type Cap } from "@/lib/rules";
 import type { BreadthBlock, BreadthPoint, IndexRow } from "@/lib/screener";
 import { Segment, pct, tone } from "./ui";
@@ -25,6 +24,17 @@ export function IndexStrip({ indices }: { indices: IndexRow[] }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** A small trend line. Days without a value are bridged. */
+function Spark({ values }: { values: (number | null | undefined)[] }) {
+  const pts = values.flatMap((v, i) => (v == null ? [] : [[i, v]]));
+  const lo = Math.min(...pts.map((p) => p[1])), span = Math.max(...pts.map((p) => p[1])) - lo || 1;
+  return (
+    <svg viewBox={`0 0 ${Math.max(values.length - 1, 1)} 100`} preserveAspectRatio="none" className="w-full h-full overflow-visible" aria-hidden>
+      <polyline points={pts.map(([i, v]) => `${i},${(100 - ((v - lo) / span) * 100).toFixed(1)}`).join(" ")} fill="none" stroke="rgb(var(--brand))" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -54,12 +64,7 @@ export function Breadth({ points, cap, setCap }: { points: BreadthPoint[]; cap: 
                 <div className={`text-xs ${tone(d)}`}>{d == null ? "" : `${pct(d, unit ? 1 : 2)} 1w`}</div>
               </div>
               <div className="h-10 mt-1">
-                <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={series.slice(-120)}>
-                    <YAxis hide domain={["auto", "auto"]} />
-                    <Line type="monotone" dataKey={key} stroke="rgb(var(--brand))" strokeWidth={1.5} dot={false} isAnimationActive={false} />
-                  </LineChart>
-                </ResponsiveContainer>
+                <Spark values={series.slice(-120).map((x) => x[key] as number | null)} />
               </div>
             </div>
           );

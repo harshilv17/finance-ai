@@ -9,10 +9,10 @@ import { PLACEHOLDER, fmtPct, type Stock, type Summary } from "./data";
 
 const STEPS: { label: string; rule: string; test: (s: Stock) => boolean }[] = [
   { label: "Every stock in the index", rule: "The full Nifty Total Market, from large caps to micro caps.", test: () => true },
-  { label: "Above the 200-day average", rule: "Price sits above its 200-day exponential moving average.", test: (s) => s.above200 },
+  { label: "Above the 200-day average", rule: "Price sits above its 200-day exponential moving average.", test: (s) => !!s.above200 },
   { label: "Stage 2 uptrend", rule: "Passes all 7 rules of Minervini's trend template: averages stacked and rising, near highs, well off lows.", test: (s) => s.stage2 },
   { label: "Relative-strength leaders", rule: "Ranks in the top tier for strength against the Nifty 50.", test: (s) => s.rsTier === "A" },
-  { label: "Breaking out", rule: "Cleared a recent base or a Darvas box top.", test: (s) => s.breakout },
+  { label: "Breaking out", rule: "Cleared a recent base or a Darvas box top.", test: (s) => !!s.breakout },
 ];
 
 export default function Funnel({ data }: { data: Summary | null }) {

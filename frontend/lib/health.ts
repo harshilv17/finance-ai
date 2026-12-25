@@ -19,7 +19,7 @@ export function healthCheck(r: Row): Check[] {
   const wBelow = ([20, 50] as const).filter((p) => r[`wEma${p}`] != null && r.currentClose <= r[`wEma${p}`]!);
   if (r.wEma20 != null) add(!wBelow.length, wBelow.length ? `Below its weekly EMA ${wBelow.join(", ")}` : "Above its weekly EMA 20 and 50");
   add(r.stage2Score >= 6, `${r.stage2Score} of 7 Stage 2 trend rules pass`);
-  if (r.stage2Rules.ema200Rising !== undefined) add(r.stage2Rules.ema200Rising, `200-day average is ${r.stage2Rules.ema200Rising ? "rising" : "not rising"}`);
+  if (r.ema200Rising != null) add(r.ema200Rising, `200-day average is ${r.ema200Rising ? "rising" : "not rising"}`);
   const cross = crossOf(r, "D", "10x20");
   if (cross) add(cross > 0, `EMA 10 has been ${cross > 0 ? "above" : "below"} EMA 20 for ${Math.abs(cross)}${Math.abs(cross) === 50 ? "+" : ""} sessions`);
   if (r.emaDistPct != null && r.emaDistPct > 12) add(false, `Stretched: ${n1(r.emaDistPct)}% above its EMA 20`);
@@ -33,13 +33,13 @@ export function healthCheck(r: Row): Check[] {
   if (r.w52HighDist != null) add(r.w52HighDist >= -15, `${n1(-r.w52HighDist)}% below its 52-week high`);
 
   // Price action
-  add(r.currentClose >= r.dailyPivots.pp, `${r.currentClose >= r.dailyPivots.pp ? "Above" : "Below"} the daily pivot (${r.dailyPivots.pp})`);
-  if (r.weeklyPivots) add(r.currentClose >= r.weeklyPivots.pp, `${r.currentClose >= r.weeklyPivots.pp ? "Above" : "Below"} the weekly pivot (${r.weeklyPivots.pp})`);
+  if (r.pivot != null) add(r.currentClose >= r.pivot, `${r.currentClose >= r.pivot ? "Above" : "Below"} the daily pivot (${r.pivot})`);
+  if (r.wPivot != null) add(r.currentClose >= r.wPivot, `${r.currentClose >= r.wPivot ? "Above" : "Below"} the weekly pivot (${r.wPivot})`);
   if (r.breakoutPass) add(true, r.isBaseBreakout ? "Broke out of a tight base" : "Broke out of a 40-day base");
   if (r.boPct != null && r.boAgo != null && r.boAgo <= 10) add(true, `${n1(r.boPct)}% breakout candle on ${r.boVol}× volume, ${near(r.boAgo)}`);
   if (r.darvasAgo != null) add(true, `Closed above its Darvas box ${near(r.darvasAgo)}`);
   if (r.fractalAgo != null) add(true, `Fractal breakout ${near(r.fractalAgo)}`);
-  const ud = r.accumulationDetails?.volUpDownRatio;
+  const ud = r.volUpDown;
   if (ud != null) add(ud >= 1, `Up-day volume is ${ud}× down-day volume over 20 sessions`);
   if (r.vol5x20 != null && (r.vol5x20 >= 1.3 || r.vol5x20 <= 0.6)) add(r.vol5x20 >= 1.3, `5-day volume is ${r.vol5x20}× its 20-day average`);
 
