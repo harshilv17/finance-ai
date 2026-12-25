@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Segment } from "@/components/screener/ui";
+import { useStored } from "@/lib/lists";
 import { num, ticker, type MarketId } from "@/lib/market";
 import { streamNdjson } from "@/lib/screener";
 
@@ -27,12 +29,29 @@ type Event =
   | { type: "error"; message: string };
 
 export default function IdeasPage() {
+  const router = useRouter();
   const [cands, setCands] = useState<Candidate[]>([]);
   const [scanDate, setScanDate] = useState("");
   const [ideas, setIdeas] = useState<{ market: string; picks: Pick[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
-  const [market, setMarket] = useState<MarketId>("IN");
+  const [market, setMarket] = useStored<MarketId>("fa:market", "IN");
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+
+  // The shortlist comes straight from the scan, so it is here before anyone asks the AI to rank it.
+  const wanted = useRef(market);
+  useEffect(() => {
+    wanted.current = market;
+    setCands([]);
+    setIdeas(null);
+    setError(null);
+    setFailed(false);
+    fetch(`/api/ideas/shortlist?market=${market}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((d: { scanDate: string; items: Candidate[] }) => { if (wanted.current === market) { setCands(d.items); setScanDate(d.scanDate); } })
+      .catch(() => wanted.current === market && setFailed(true));
+  }, [market, tries]);
 
   function apply(e: Event) {
     if (e.type === "candidates") {
@@ -44,7 +63,7 @@ export default function IdeasPage() {
   }
 
   async function run() {
-    setCands([]);
+    setCands((c) => c.map((x) => ({ ...x, ok: undefined })));
     setIdeas(null);
     setError(null);
     setRunning(true);
@@ -59,15 +78,14 @@ export default function IdeasPage() {
 
   return (
     <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-      <header className="flex items-center gap-4">
-        <div>
+      <header className="flex flex-wrap items-end gap-4">
+        <div className="max-w-2xl">
           <h1 className="font-display text-3xl font-bold tracking-tight">Idea engine</h1>
           <p className="text-sm text-muted">
-            Shortlists the strongest setups from the latest scan, pulls fundamentals and news for each, then ranks
-            them against market breadth.
+            The strongest setups in the latest scan. The AI can read each one&apos;s fundamentals and news, then rank them.
           </p>
         </div>
-        <div className={`ml-auto shrink-0 ${running ? "pointer-events-none opacity-50" : ""}`}>
+        <div className={`sm:ml-auto shrink-0 ${running ? "pointer-events-none opacity-50" : ""}`}>
           <Segment label="Market" value={market} onChange={setMarket} options={[["IN", "India"], ["US", "US"]]} />
         </div>
         <button
@@ -75,11 +93,11 @@ export default function IdeasPage() {
           disabled={running}
           className="shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
         >
-          {running ? "Researching…" : ideas ? "Re-run" : "Find stocks"}
+          {running ? "Reading 8 stocks…" : ideas ? "Rank again" : "Rank with AI"}
         </button>
       </header>
 
-      {error && <div className="text-danger text-sm">{error}</div>}
+      {error && <div role="alert" className="bg-panel border border-border rounded p-4 text-sm">{error} <span className="text-muted">The shortlist below comes from the scan and still holds.</span></div>}
 
       {ideas && (
         <section className="space-y-3">
@@ -119,13 +137,17 @@ export default function IdeasPage() {
         </section>
       )}
 
-      {cands.length > 0 && (
-        <section className="bg-panel border border-border rounded p-4">
+      {failed && (
+        <div role="alert" className="bg-panel border border-border rounded p-4 text-sm">
+          We couldn&apos;t load the shortlist. <button onClick={() => setTries(tries + 1)} className="text-brand hover:underline">Try again</button>
+        </div>
+      )}
+      {!failed && (
+        <section className="bg-panel border border-border rounded p-4 overflow-x-auto" aria-busy={!cands.length}>
           <div className="text-xs text-muted mb-3">
-            Shortlist · scan {scanDate}
-            {running && !ideas && <span className="ml-2 animate-pulse">researching…</span>}
+            Shortlist from the scan of {scanDate || "…"}. Setup score is out of 100: trend, strength against the index, buying and breakouts.
           </div>
-          <table className="w-full text-sm tabular-nums">
+          <table className="w-full min-w-[34rem] text-sm tabular-nums">
             <thead className="text-xs text-muted text-right">
               <tr>
                 <th className="text-left font-normal py-1">Stock</th>
@@ -139,11 +161,13 @@ export default function IdeasPage() {
             </thead>
             <tbody className="text-right">
               {cands.map((c) => (
-                <tr key={c.symbol} className="border-t border-border">
-                  <td className="text-left py-1.5">
-                    <span className={c.ok === undefined ? "text-muted" : c.ok ? "text-accent" : "text-danger"}>
-                      {c.ok === undefined ? "…" : c.ok ? "✓" : "✗"}
-                    </span>{" "}
+                <tr key={c.symbol} onClick={(e) => { if (!(e.target as Element).closest("a")) router.push(`/stock/${c.symbol}`); }} className="border-t border-border cursor-pointer hover:bg-bg transition-colors">
+                  <td className="text-left py-2.5">
+                    {(running || ideas) && (
+                      <span title={c.ok === undefined ? "Reading" : c.ok ? "Fundamentals and news found" : "No fundamentals found"} className={`mr-2 ${c.ok === undefined ? "text-muted animate-pulse" : c.ok ? "text-accent" : "text-danger"}`}>
+                        {c.ok === undefined ? "…" : c.ok ? "✓" : "✗"}
+                      </span>
+                    )}
                     <Link href={`/stock/${c.symbol}`} className="font-medium hover:text-brand">
                       {ticker(c.symbol)}
                     </Link>
@@ -154,9 +178,15 @@ export default function IdeasPage() {
                   <td className={(c.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}>{c.chg1d?.toFixed(2) ?? "—"}</td>
                   <td>{c.rsRankScore ?? "—"}</td>
                   <td>{c.stage2Score}/7</td>
-                  <td className="font-medium">{c.score}</td>
+                  <td>
+                    <span className="inline-flex items-center gap-2 font-medium">
+                      <span aria-hidden className="w-16 h-1.5 rounded-full bg-border overflow-hidden"><span className="block h-full bg-brand rounded-full" style={{ width: `${c.score}%` }} /></span>
+                      {c.score}
+                    </span>
+                  </td>
                 </tr>
               ))}
+              {!cands.length && Array.from({ length: 8 }, (_, i) => <tr key={i} aria-hidden className="border-t border-border"><td colSpan={7} className="py-2.5"><div className="h-5 rounded bone" /></td></tr>)}
             </tbody>
           </table>
         </section>
