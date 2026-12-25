@@ -7,16 +7,18 @@ import ListsMenu from "@/components/screener/ListsMenu";
 import { Breadth, IndexStrip } from "@/components/screener/Market";
 import RulesPanel from "@/components/screener/RulesPanel";
 import StockTable, { type Sort } from "@/components/screener/StockTable";
-import { Menu, Segment, field, pill, quiet } from "@/components/screener/ui";
+import { Menu, Segment, Toast, field, pill, quiet, type Note } from "@/components/screener/ui";
 import { LIST_IDS, NO_LISTS, csvCell, download, parseTickers, useStored, type ListId, type Lists } from "@/lib/lists";
-import { MARKETS, tvSymbol, type MarketId } from "@/lib/market";
-import { BY_ID, EMPTY, RULES, cleanSetup, defaults, matches, type Setup } from "@/lib/rules";
+import { MARKETS, ticker, tvSymbol, type MarketId } from "@/lib/market";
+import { BY_ID, RULES, START, cleanSetup, defaults, isStart, matches, type Setup, type Val } from "@/lib/rules";
 import { fetchClosesOn, fetchStatus, loadSnapshot, runScan, type BreadthPoint, type Row, type Snapshot, type Status } from "@/lib/screener";
 
 // Loaded when first opened: they bring the chart libraries.
 const ChartGrid = dynamic(() => import("@/components/screener/ChartGrid"));
 const Sectors = dynamic(() => import("@/components/screener/Sectors"));
 const HealthPanel = dynamic(() => import("@/components/screener/HealthPanel"));
+const MarketMap = dynamic(() => import("@/components/screener/MarketMap"));
+const QuickLook = dynamic(() => import("@/components/screener/QuickLook"));
 
 const chipsOf = (...groups: string[]) => RULES.filter((r) => r.chip && groups.includes(r.group));
 const CHIP_ROWS = [
@@ -34,16 +36,17 @@ export default function ScreenerPage() {
   const [status, setStatus] = useState<Status | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
-  const [setup, setSetup] = useState<Setup>(EMPTY);
+  const [setup, setSetup] = useState<Setup>(START);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>(BY_STRENGTH);
-  const [tab, setTab] = useState<"table" | "charts" | "sectors">("table");
+  const [tab, setTab] = useState<"table" | "map" | "charts" | "sectors">("table");
   const [mode, setMode] = useState<"tech" | "fund">("tech");
   const [listView, setListView] = useState<ListId | null>(null);
   const [shared, setShared] = useState<{ name: string; symbols: string[] } | null>(null);
   const [panel, setPanel] = useState<"rules" | "health" | null>(null);
   const [checking, setChecking] = useState("");
-  const [msg, setMsg] = useState("");
+  const [note, setNoteLine] = useState<Note | null>(null);
+  const [look, setLook] = useState<string | null>(null); // the stock in the quick look
 
   const [lists, setLists] = useStored<Lists>("fa:lists", NO_LISTS);
   const [saved, setSaved] = useStored<Record<string, Setup>>("fa:filters", {}, cleanSaved);
@@ -113,7 +116,7 @@ export default function ScreenerPage() {
   useEffect(() => {
     if (!since) return setPast(null);
     let live = true;
-    fetchClosesOn(since, market).then((c) => live && setPast(c)).catch(() => live && setMsg("Could not load prices for that date"));
+    fetchClosesOn(since, market).then((c) => live && setPast(c)).catch(() => live && setNoteLine({ text: "Couldn't load prices for that date" }));
     return () => {
       live = false;
     };
@@ -152,7 +155,7 @@ export default function ScreenerPage() {
   const cols = [...(listView ? ["added"] : []), ...(past ? ["past", "gain"] : []), ...picked[mode]].filter((k, i, a) => a.indexOf(k) === i);
   const active = Object.keys(setup.on);
   // The first stocks are the right answer only for the untouched table. Anything else waits for all of them.
-  const untouched = !active.length && setup.cap === "all" && !setup.sector && !q && !listView && !shared && !since && sort === BY_STRENGTH && tab === "table";
+  const untouched = isStart(setup) && !q && !listView && !shared && !since && sort === BY_STRENGTH && tab === "table";
   const waiting = !!snap?.partial && !untouched;
   const running = status?.status === "running";
 
@@ -162,20 +165,26 @@ export default function ScreenerPage() {
     else on[id] = defaults(id);
     setSetup({ ...setup, on });
   };
+  const toggleTile = (id: string, vals: Val[]) => {
+    const on = { ...setup.on };
+    if (JSON.stringify(on[id]) === JSON.stringify(vals)) delete on[id];
+    else on[id] = vals;
+    setSetup({ ...setup, on });
+    if (tab === "sectors") setTab("table");
+  };
   const toggleList = (id: ListId, r: Row) => {
     const items = { ...lists[id].items };
-    if (items[r.symbol]) delete items[r.symbol];
+    const had = items[r.symbol];
+    if (had) delete items[r.symbol];
     else items[r.symbol] = listEntry(r, snap!.meta.scanDate);
     setLists({ ...lists, [id]: { ...lists[id], items } });
+    // Undo brings back the date and price it was added at, which adding it again would lose.
+    setNoteLine({ text: `${ticker(r.symbol)} ${had ? "removed from" : "added to"} ${lists[id].name}`, undo: had && (() => setLists(lists)) });
   };
   const setNote = (s: string, text: string) => setNotes(Object.fromEntries(Object.entries({ ...notes, [s]: text }).filter(([, t]) => t)));
-  const flash = (t: string) => {
-    setMsg(t);
-    setTimeout(() => setMsg(""), 2500);
-  };
   async function copy(text: string, done: string) {
     await navigator.clipboard.writeText(text);
-    flash(done);
+    setNoteLine({ text: done });
   }
   const exportCsv = () =>
     // The leading byte-order mark tells Excel the file is UTF-8, so ₹ and × survive.
@@ -183,26 +192,41 @@ export default function ScreenerPage() {
       ["Symbol", "Name", "Sector", ...cols.map((k) => COL.get(k)!.label(ctx))],
       ...rows.map((r) => [r.symbol, r.name, r.sector, ...cols.map((k) => COL.get(k)!.v(r, ctx))]),
     ].map((l) => l.map(csvCell).join(",")).join("\n"));
-  const openHealth = (s: string) => {
-    setChecking(s);
-    setPanel("health");
-  };
   const pickSector = (sector: string) => {
     setSetup({ ...setup, sector });
     setTab("table");
   };
 
+  const list = late.listView && lists[late.listView];
+  const empty = (
+    <div className="px-6 py-14 text-center text-sm">
+      {list && !Object.keys(list.items).length ? (
+        <>
+          <p className="font-medium">{list.name} is empty</p>
+          <p className="mt-1 text-muted">Press A, B or C beside any stock to keep it here and see how it moves from that day.</p>
+          <button onClick={() => setListView(null)} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Show all stocks</button>
+        </>
+      ) : (
+        <>
+          <p className="font-medium">{late.q.trim() ? `No stock here matches “${late.q.trim()}”` : "No stock passes every filter"}</p>
+          <p className="mt-1 text-muted">{Object.keys(late.setup.on).length ? "Take one filter off, or clear them all." : "Try a different sector, list or search."}</p>
+          <button onClick={() => { setSetup({ ...START, on: {}, tf: setup.tf }); setQ(""); setListView(null); setShared(null); }} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Clear filters and search</button>
+        </>
+      )}
+    </div>
+  );
+
   // Kept while its inputs stand still, so opening a menu or typing does not redraw it.
   const table = useMemo(
-    () => <StockTable rows={rows} cols={cols} ctx={ctx} sort={late.sort} setSort={setSort} lists={lists} toggleList={toggleList} setNote={setNote} onCheck={openHealth} />,
+    () => <StockTable rows={rows} cols={cols} ctx={ctx} sort={late.sort} setSort={setSort} lists={lists} toggleList={toggleList} setNote={setNote} onOpen={setLook} open={look} empty={empty} />,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers only read lists, notes and snap, which rows and ctx follow
-    [rows, cols.join(), ctx, late.sort, lists],
+    [rows, cols.join(), ctx, late.sort, lists, look, late.setup],
   );
 
   return (
-    <main className="max-w-[1600px] mx-auto px-4 py-8 space-y-5">
+    <main className={`max-w-[1600px] mx-auto px-4 py-5 sm:py-8 space-y-4 sm:space-y-5 ${look ? "xl:pr-[30rem]" : ""}`}>
       <header className="flex flex-wrap items-end gap-4">
-        <div className="space-y-1">
+        <div className="space-y-1 max-sm:w-full">
           <h1 className="font-display text-3xl font-bold tracking-tight">Screener</h1>
           <p className="text-sm text-muted">
             {snap ? `Scan of ${snap.meta.scanDate}, after the close. ${snap.meta.total.toLocaleString()} stocks on ${MARKETS[market].universe}.` : err ? "" : "Loading the latest scan…"}
@@ -213,7 +237,7 @@ export default function ScreenerPage() {
           {status && status.status !== "idle" && (
             <span className={status.status === "error" ? "text-danger" : "text-muted"}>{running ? status.message : `Last run failed: ${status.message}`}</span>
           )}
-          <button onClick={() => openHealth(checking)} disabled={!snap || snap.partial} className="border border-border rounded px-4 py-2 hover:border-brand hover:text-brand disabled:opacity-50">Health check</button>
+          <button onClick={() => setPanel("health")} disabled={!snap || snap.partial} className="border border-border rounded px-4 py-2 hover:border-brand hover:text-brand disabled:opacity-50">Health check</button>
           {/* ponytail: scans run nightly on the public site; the button only shows in local dev */}
           {process.env.NODE_ENV === "development" && (
             <button onClick={async () => { await runScan(market); setStatus({ status: "running", message: "Starting…" }); }} disabled={running} className="bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50">
@@ -224,25 +248,26 @@ export default function ScreenerPage() {
       </header>
 
       {err && !snap && (
-        <div className="bg-panel border border-border rounded p-4 text-sm text-muted">
-          {err.includes("404")
-            ? `No ${MARKETS[market].label} scan has finished yet. The first one downloads 5 years of prices and can take an hour.`
-            : `Could not reach the server (${err}). It may be waking up: reload in a minute.`}
+        <div role="alert" className="bg-panel border border-border rounded px-6 py-14 text-center text-sm">
+          <p className="font-medium">{err.includes("404") ? `No ${MARKETS[market].label} scan has finished yet` : "We couldn't load the stocks"}</p>
+          <p className="mt-1 text-muted">{err.includes("404") ? "The first one downloads 5 years of prices and can take an hour." : "Your lists, notes and filters are safe. Check your connection, then try again."}</p>
+          <button onClick={() => { setErr(null); load(market); }} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Try again</button>
         </div>
       )}
+      {!snap && !err && <Loading />}
       {!!snap?.meta.indices?.length && <IndexStrip indices={snap.meta.indices} />}
       {breadth.length > 0 && (
-        <div>
-          {showHealth && <Breadth points={breadth} cap={setup.cap} setCap={(cap) => setSetup({ ...setup, cap })} />}
-          <button onClick={() => setShowHealth(!showHealth)} aria-expanded={showHealth} className="text-xs text-muted hover:text-brand mt-2">{showHealth ? "Hide" : "Show"} market health</button>
-        </div>
+        showHealth ? <Breadth points={breadth} cap={setup.cap} setCap={(cap) => setSetup({ ...setup, cap })} on={setup.on} toggle={toggleTile} hide={() => setShowHealth(false)} narrow={!!look} />
+          : <button onClick={() => setShowHealth(true)} aria-expanded={false} className="text-xs text-muted hover:text-brand py-1.5">Show market health</button>
       )}
+
+      <Toast note={note} close={() => setNoteLine(null)} />
 
       {snap && (
         <>
           <section className="space-y-3">
-            <div className="flex flex-wrap gap-2 items-center">
-              <Segment label="View" value={tab} onChange={setTab} options={[["table", "Stocks"], ["charts", "Charts"], ["sectors", "Sectors"]]} />
+            <div className="swipe flex flex-wrap gap-2 items-center">
+              <Segment label="View" value={tab} onChange={setTab} options={[["table", "Stocks"], ["map", "Map"], ["charts", "Charts"], ["sectors", "Sectors"]]} />
               {tab === "table" && <Segment label="Columns" value={mode} onChange={setMode} options={[["tech", "Technicals"], ["fund", "Fundamentals"]]} />}
               {tab !== "sectors" && <Segment label="Timeframe" value={tf} onChange={(t) => setSetup({ ...setup, tf: t })} options={[["D", "Daily"], ["W", "Weekly"]]} />}
               <button onClick={() => setPanel("rules")} className={`${field} ${active.length ? "border-brand text-brand" : ""}`}>Filters{active.length ? ` (${active.length})` : ""}</button>
@@ -259,9 +284,10 @@ export default function ScreenerPage() {
               )}
             </div>
 
+            <div className="swipe max-sm:gap-2 sm:space-y-2">
             {CHIP_ROWS.map(([title, chips]) => (
-              <div key={title} className="flex flex-wrap gap-2 items-center">
-                <span className="w-24 shrink-0 text-xs text-muted">{title}</span>
+              <div key={title} className="flex sm:flex-wrap gap-2 items-center">
+                <span className="w-24 shrink-0 text-xs text-muted max-sm:hidden">{title}</span>
                 {chips.filter((r) => !r.only || r.only === market).map((r) => (
                   <button key={r.id} title={r.hint} aria-pressed={!!setup.on[r.id]} onClick={() => toggleRule(r.id)} className={pill(!!setup.on[r.id])}>
                     {r.label(setup.on[r.id] ?? defaults(r.id))}
@@ -269,22 +295,23 @@ export default function ScreenerPage() {
                 ))}
               </div>
             ))}
+            </div>
             {active.length > 0 && (
               <div className="flex flex-wrap gap-2 items-center text-sm">
-                <span className="w-24 shrink-0 text-xs text-muted">Active</span>
+                <span className="w-24 shrink-0 text-xs text-muted max-sm:hidden">Active</span>
                 {active.map((id) => (
                   <button key={id} onClick={() => toggleRule(id)} title="Remove this filter" className="px-2.5 py-1 rounded border border-brand/50 text-brand text-xs hover:line-through">
                     {BY_ID.get(id)!.label(setup.on[id])} ×
                   </button>
                 ))}
-                <button onClick={() => setSetup({ ...setup, on: {} })} className="text-muted underline">Clear all</button>
+                <button onClick={() => setSetup({ ...setup, on: {} })} className="py-1 text-muted underline">Clear all</button>
                 <button onClick={() => copy(`${location.origin}/screener#${new URLSearchParams({ setup: JSON.stringify(setup) })}`, "Link copied")} className={quiet}>Copy link to these filters</button>
               </div>
             )}
 
             <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" className={`${field} w-56`} />
-              <select value={setup.sector} onChange={(e) => setSetup({ ...setup, sector: e.target.value })} aria-label="Sector" className={field}>
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" className={`${field} w-56 max-sm:flex-1`} />
+              <select value={setup.sector} onChange={(e) => setSetup({ ...setup, sector: e.target.value })} aria-label="Sector" className={`${field} max-sm:w-36`}>
                 <option value="">All sectors</option>
                 {sectors.map((s) => <option key={s}>{s}</option>)}
               </select>
@@ -295,7 +322,7 @@ export default function ScreenerPage() {
                   {since && <button onClick={() => setSince("")} aria-label="Clear date" className="hover:text-paper">×</button>}
                 </label>
               )}
-              <span className="text-sm text-muted sm:ml-auto tabular-nums" aria-live="polite">{msg || (snap.partial ? `Loading all ${snap.meta.total.toLocaleString()} stocks…` : `${rows.length.toLocaleString()} of ${snap.rows.length.toLocaleString()} stocks`)}</span>
+              <span className="text-sm text-muted sm:ml-auto tabular-nums" aria-live="polite">{snap.partial ? `Loading all ${snap.meta.total.toLocaleString()} stocks…` : `${rows.length.toLocaleString()} of ${snap.rows.length.toLocaleString()} stocks`}</span>
               {tab === "table" && (
                 <fieldset disabled={snap.partial} className="contents">
                   <button onClick={() => copy(rows.map(tvSymbol).join(","), "Tickers copied")} title="Comma-separated EXCHANGE:SYMBOL list, pastes into a TradingView watchlist" className={quiet}>Copy tickers</button>
@@ -324,6 +351,8 @@ export default function ScreenerPage() {
             <div className="border border-border rounded p-10 text-center text-sm text-muted">Loading all {snap.meta.total.toLocaleString()} stocks…</div>
           ) : tab === "sectors" ? (
             <Sectors market={market} rows={rows} indices={snap.meta.indices} flow={snap.meta.sectorFlow} onPick={pickSector} />
+          ) : tab === "map" ? (
+            <MarketMap rows={rows} market={market} onOpen={setLook} onSector={(sector) => setSetup({ ...setup, sector: setup.sector === sector ? "" : sector })} />
           ) : tab === "charts" ? (
             <ChartGrid rows={rows} tf={tf} setTf={(t) => setSetup({ ...setup, tf: t })} />
           ) : (
@@ -337,9 +366,23 @@ export default function ScreenerPage() {
           </p>
           <RulesPanel open={panel === "rules"} onClose={() => setPanel(null)} setup={setup} setSetup={setSetup} count={passing.length} market={market} />
           {panel === "health" && <HealthPanel open onClose={() => setPanel(null)} rows={snap.rows} symbol={checking} setSymbol={setChecking} lists={lists} />}
+          {look && <QuickLook rows={rows} all={snap.rows} symbol={look} show={setLook} lists={lists} toggleList={toggleList} tf={tf} />}
         </>
       )}
     </main>
+  );
+}
+
+/** The page's own shape while the first stocks are on their way. */
+function Loading() {
+  return (
+    <div role="status" aria-label="Loading stocks" className="space-y-5">
+      <div aria-hidden className="space-y-5">
+        <div className="bone rounded border border-border h-10 sm:h-[4.7rem] lg:h-[2.35rem]" />
+        <div className="swipe max-sm:gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 sm:gap-3 pt-[4.5rem] sm:pt-[2.75rem]">{Array.from({ length: 7 }, (_, i) => <div key={i} className="bone rounded border border-border h-[7.4rem] max-sm:w-36" />)}</div>
+        <div className="space-y-px pt-64">{Array.from({ length: 10 }, (_, i) => <div key={i} className="bone rounded-sm h-14" style={{ animationDelay: `${i * 80}ms` }} />)}</div>
+      </div>
+    </div>
   );
 }
 

@@ -27,6 +27,10 @@ export type Cap = (typeof CAPS)[number];
 /** What a saved setup or a share link holds. `on` maps rule id to its parameter values. */
 export type Setup = { on: Record<string, Val[]>; cap: Cap; sector: string; tf: TF };
 export const EMPTY: Setup = { on: {}, cap: "all", sector: "", tf: "D" };
+/** What the screener opens on: stocks with enough trading to buy and sell. LIQUID in the backend's store.py must match. */
+export const START: Setup = { ...EMPTY, on: { liquid: [5] } };
+/** Whether the first stocks to arrive are already the right answer. The timeframe only changes columns. */
+export const isStart = (s: Setup) => JSON.stringify({ ...s, tf: "D" }) === JSON.stringify(START);
 
 export const PATTERNS: Record<string, string> = {
   doji: "Doji", marubozu: "Marubozu", hammer: "Hammer", shootingStar: "Shooting star",
