@@ -20,6 +20,7 @@ from typing import AsyncIterator
 
 from groq import AsyncGroq, AuthenticationError
 
+from app.research.agent import NO_AI
 from app.research.tools import get_company_profile, get_market_breadth, get_news
 from app.screener import store
 
@@ -72,10 +73,16 @@ async def _enrich(r: dict) -> tuple[str, dict, bool]:
     }, ok
 
 
+def candidates(snap: dict, n: int = 8) -> dict:
+    """The shortlist as the page shows it. Needs no AI."""
+    return {"scanDate": snap["meta"]["scanDate"],
+            "items": [{**{k: r.get(k) for k in CARD}, "score": setup_score(r)} for r in shortlist(snap["rows"], n)]}
+
+
 async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
     key = os.getenv("GROQ_API_KEY")
     if not key:
-        yield {"type": "error", "message": "GROQ_API_KEY missing in backend/.env"}
+        yield {"type": "error", "message": NO_AI}
         return
     snap = store.latest_snapshot(market)
     if not snap:
@@ -83,8 +90,7 @@ async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
         return
 
     cands = shortlist(snap["rows"], n)
-    yield {"type": "candidates", "scanDate": snap["meta"]["scanDate"],
-           "items": [{**{k: r.get(k) for k in CARD}, "score": setup_score(r)} for r in cands]}
+    yield {"type": "candidates", **candidates(snap, n)}
 
     data = {}
     for fut in asyncio.as_completed([_enrich(r) for r in cands]):

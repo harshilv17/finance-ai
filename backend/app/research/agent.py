@@ -20,6 +20,7 @@ from groq import AsyncGroq, AuthenticationError
 
 from app.research.tools import SCHEMAS, TOOLS
 
+NO_AI = "The AI writer is not switched on for this site yet."  # GROQ_API_KEY is not set
 MAX_STEPS = 8  # ponytail: hard cap on model round-trips; raise if reports come back thin
 
 SYSTEM = """You are a fundamental equity research analyst for listed companies in India (NSE, BSE) and the US.
@@ -59,7 +60,7 @@ async def _call(name: str, args: dict) -> dict:
 async def research(symbol: str) -> AsyncIterator[dict]:
     key = os.getenv("GROQ_API_KEY")
     if not key:
-        yield {"type": "error", "message": "GROQ_API_KEY missing in backend/.env"}
+        yield {"type": "error", "message": NO_AI}
         return
     client = AsyncGroq(api_key=key)
     model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")

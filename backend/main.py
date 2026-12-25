@@ -15,7 +15,7 @@ from fastapi.responses import Response, StreamingResponse
 from app import alerts
 from app.algo.api import router as algo_router
 from app.research.agent import research
-from app.research.ideas import ideas
+from app.research.ideas import candidates, ideas
 from app.screener import engine as scr_engine
 from app.screener import job as scr_job
 from app.screener import store as scr_store
@@ -131,6 +131,14 @@ async def research_stream(symbol: str) -> StreamingResponse:
 @app.get("/api/ideas")
 async def ideas_stream(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> StreamingResponse:
     return _ndjson(ideas(n, market))
+
+
+@app.get("/api/ideas/shortlist")
+def ideas_shortlist(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> dict:
+    snap = scr_store.latest_snapshot(market)
+    if not snap:
+        raise HTTPException(status_code=404, detail="No snapshot yet")
+    return candidates(snap, n)
 
 
 # ---------- screener (nightly scan of each market; see app/screener) ----------
