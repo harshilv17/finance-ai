@@ -131,11 +131,13 @@ def closes_since(symbols: list[str], start: date | str) -> pd.DataFrame:
 
 
 def closes_on(day: date, market: str = "IN") -> dict[str, float]:
-    """Every symbol's last close on or before `day` (looks back 10 days to skip holidays)."""
+    """Every stock's last close on or before `day` (looks back 10 days to skip holidays). One key lookup per stock:
+    sorting ten days of both markets took twice as long."""
     with db() as c:
-        return dict(c.execute("""select distinct on (symbol) symbol, round(close::numeric, 2)::float8 from candles
-                                 where d <= %s and d > %s::date - 10 and (symbol like '%%.US') = %s
-                                 order by symbol, d desc""", (day, day, market == "US")).fetchall())
+        return dict(c.execute("""select u.symbol, round(p.close::numeric, 2)::float8 from universe u cross join lateral (
+                                   select close from candles where symbol = u.symbol and d <= %s and d > %s::date - 10
+                                   order by d desc limit 1) p
+                                 where (u.symbol like '%%.US') = %s""", (day, day, market == "US")).fetchall())
 
 
 def save_universe(u: dict[str, dict]) -> None:
