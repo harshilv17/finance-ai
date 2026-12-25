@@ -33,11 +33,11 @@ services:
   scheduler: # scans after each close; starts the algo at 09:10 IST on days you armed it
     <<: *app
     command: python -m app.scheduler
-  caddy: # HTTPS certificate for API_HOST, renewed by itself
+  caddy:
     image: caddy:2
-    command: caddy reverse-proxy --from ${API_HOST} --to api:8000
+    environment: { API_HOST: "${API_HOST}" }
     ports: ["80:80", "443:443"]
-    volumes: ["caddy:/data"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
     restart: unless-stopped
 
 volumes: { db: {}, caddy: {} }
