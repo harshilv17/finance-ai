@@ -1,0 +1,5 @@
+# HTTPS certificate for API_HOST, renewed by itself. Live research streams are not compressed, so each line arrives at once.
+{$API_HOST} {
+	encode zstd gzip
+	reverse_proxy api:8000
+}
