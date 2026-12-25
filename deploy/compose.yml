@@ -1,0 +1,43 @@
+# Everything on one always-on server: database, API, nightly scans of both markets, and the algo runner.
+#   cp .env.example .env   (fill it in)
+#   docker compose up -d --build
+name: finance-ai
+
+x-app: &app
+  build: ../backend
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://app:${DB_PASSWORD:?set DB_PASSWORD in .env}@db/finance_ai
+    REDIS_URL: redis://redis:6379/0
+    PUBLIC_URL: https://${API_HOST:?set API_HOST in .env}
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: finance_ai }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "app", "-d", "finance_ai"], interval: 5s, retries: 20 }
+    shm_size: 256mb
+    restart: unless-stopped
+  redis:
+    image: redis:7
+    command: redis-server --save ""
+    restart: unless-stopped
+  api:
+    <<: *app
+    command: uvicorn main:app --host 0.0.0.0 --port 8000
+  scheduler: # scans after each close; starts the algo at 09:10 IST on days you armed it
+    <<: *app
+    command: python -m app.scheduler
+  caddy:
+    image: caddy:2
+    environment: { API_HOST: "${API_HOST}" }
+    ports: ["80:80", "443:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    restart: unless-stopped
+
+volumes: { db: {}, caddy: {} }

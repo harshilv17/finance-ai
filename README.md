@@ -1,37 +1,49 @@
-# Finance AI: Screener + Research Agent + Idea Engine
+# Finance AI: Screener + Research Agent + Idea Engine + Intraday Algo
 
-Four routes on one Python backend:
+India (every NSE and BSE stock, about 5,400) and the US (NYSE, Nasdaq, AMEX, about 5,800) on one Python backend:
 
-- **Screener** (`/`): a nightly end-of-day technical scan of the Nifty Total Market (750 stocks:
-  Large, Mid, Small, Micro). Market-health breadth cards, 17 combinable filter chips, a Daily/Weekly
-  toggle, a Sectors rotation tab, a watchlist and saved filter sets (browser localStorage), and a
-  sortable table with earnings-reaction and RS-history columns.
+- **Screener** (`/screener`): an end-of-day scan of each market, with an India / US switch.
+  - 55 filter rules with editable thresholds, daily and weekly. Common ones are one-click chips.
+    Save a set as a named setup or share it as a link.
+  - Table with a column picker, notes, gain since any date, CSV export. The same stocks as a grid of
+    candlestick charts that exports to one image.
+  - Sectors: ranking, 15 indices with a comparison chart, buying vs selling and turnover heatmaps,
+    mutual-fund holdings, relative strength.
+  - Three watchlists with performance since added, ticker import and share links.
+  - Health check: pass/fail review of a stock, a watchlist, or holdings from a broker CSV (read in
+    the browser, never uploaded).
 - **Research agent** (`/stock/SYMBOL`): a Groq tool-calling agent. It decides which data it
   needs (company profile, financial statements, peer valuations, screener technicals, news),
-  fetches it, then writes a fundamental report. The page also shows a 1-year chart with EMA
-  20/50/200 and the stock's screener technicals.
+  fetches it, then writes a fundamental report. The page also shows a daily/weekly candlestick chart
+  with trend lines and price levels you can draw, and the stock's screener technicals.
 
-Stack: FastAPI · pandas · PostgreSQL · Redis · yfinance · Groq (Llama 3.3 70B, tool calling) · Next.js 15 · Tailwind · Recharts
+Watchlists, notes, setups and column choices live in the browser. A private sync code shares them between devices.
+
+Stack: FastAPI · pandas · PostgreSQL · Redis · yfinance · Groq (Llama 3.3 70B, tool calling) · Next.js 15 · Tailwind · Recharts · Lightweight Charts
 
 - **Idea engine** (`/ideas`): finds stocks. Scores every stock in the latest scan (`setup_score`
   in `app/research/ideas.py`), takes the top 8, pulls fundamentals and news for each, and has the
   LLM rank up to 5 against market breadth. Symbols the model invents are dropped.
-- **Algo trading** (`/algo`): placeholder, coming soon.
+- **Algo trading** (`/algo`): intraday strategies on NSE stocks in three steps: backtest, paper, live
+  through Zerodha. Owner only, behind a passphrase. See [Algo trading](#algo-trading).
 
 ## Screener
 
 ```
-NSE index lists ─► universe (750 symbols, sector, cap bucket)
-yfinance ───────► ingest ─► Postgres `candles`   (incremental: refetch last 5 days; first run backfills 5y)
-yfinance ───────► results dates ─► Postgres `earnings` (refreshed weekly per symbol)
+NSE lists + Yahoo's stock screener ─► every listed stock: sector, market cap, P/E, P/B, next results
+yfinance ───────► ingest ─► Postgres `candles`   (incremental; first run backfills 5 years)
+yfinance ───────► margins, growth, debt, old results dates ─► 500 stocks a night, biggest first
+NSE filings ────► mutual-fund stakes ─► Postgres `holdings` (quarterly data, rechecked every 20 days)
                           ─► engine (pandas)     per-symbol indicators, then a CROSS-SECTIONAL pass
-                          ─► Postgres `snapshots`, `breadth`   (source of truth, history)
-                          ─► Redis `screener:snapshot`          (hot copy the API serves)
+                          ─► Postgres `snapshots`, `breadth`   (one per market per day)
 ```
+
+Symbols say their market: `TCS` (NSE), `3CIT.BO` (listed on BSE only), `AAPL.US`. Stocks with no trade in two
+weeks are left out. If Yahoo refuses its stock list, the scan keeps the last good one.
 
 Relative strength is a percentile rank across the whole universe, so every stock must be scored before
 any one can be ranked. That ordering is why this runs as a batch job and not per request. Redis
-also holds the job status (`screener:status`) and a `SET NX EX` run lock, so two scans can never
+holds the job status (`screener:status`) and a `SET NX EX` run lock, so two scans can never
 overlap.
 
 **Indicator math is tested, not assumed.** `tests/test_engine.py` recomputes EMA 10/20/50/200
@@ -41,7 +53,11 @@ and weekly. Max error: EMA 0.000000, RSI < 0.06 (reference rounds), volume 0.000
 also showed the RSI average is an **EMA-14, not an SMA-14** as first assumed (SMA error 7.6,
 EMA error 0.003).
 
-What each row carries (71 fields): returns, gap, EMA 10/20/50/150/200 plus weekly EMAs, EMA
+**Two guards on the price data.** A scan that runs while the market is open leaves out that day's
+unfinished bar. When Yahoo restates a stock's history after a split or bonus, the scan notices that
+stored closes no longer match and refetches all of it.
+
+What each row carries (131 fields): returns, gap, EMA 10/20/50/150/200 plus weekly EMAs, EMA
 alignment and 10×20 cross age, RSI and its average (daily and weekly), volume ratio, distance
 from 52-week high, classic pivots (daily, weekly, monthly) and zone, NR4/NR7/doji/marubozu,
 40-bar base and breakout, a 5-signal accumulation score, the 7-rule Minervini Stage 2 template,
@@ -83,30 +99,58 @@ cd backend
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 echo "GROQ_API_KEY=..." > .env          # console.groq.com
 createdb finance_ai
-.venv/bin/python -m app.screener.job     # first scan: a few min (5y backfill + results dates), then ~1 min
+.venv/bin/python -m app.screener.job IN  # or US. First run downloads 5 years of prices
 .venv/bin/uvicorn main:app --port 8000
 .venv/bin/python -m pytest tests         # engine parity + agent loop (fake Groq client)
 
 # frontend
-cd frontend && npm install && npm run dev   # http://localhost:3000
+cd frontend && bun install && bun run dev   # http://localhost:3000
+bun lib/rules.check.ts                       # filter rules, share links and CSV parsing
 ```
 
-Schedule the scan after the NSE close: `30 16 * * 1-5  cd backend && .venv/bin/python -m app.screener.job`.
+`python -m app.scheduler` runs each market's scan after its close, forever. To host everything on one server see
+[deploy/README.md](deploy/README.md). `UNIVERSE=core` limits India to the 750 stocks of the Nifty Total Market, which
+is what fits a free database: all of both markets needs about 1.5 GB.
 You can also trigger a scan from the **Run scan** button.
 Config: `GROQ_API_KEY`, `GROQ_MODEL` (default `llama-3.3-70b-versatile`), `DATABASE_URL`
 (default `postgresql:///finance_ai`), `REDIS_URL` (default `redis://localhost:6379/0`).
 
+## Algo trading
+
+Three strategies (opening range breakout, VWAP reclaim, previous-day breakout) on 5-minute bars, in `backend/app/algo`.
+
+- **One simulator** behind backtests and paper trading: fills at the next bar's open plus slippage, Zerodha's
+  charges, and the stop counts when one bar touches both stop and target. A test proves signals never see the future.
+- **Risk limits** on every path: risk per trade, positions at once, trades a day, a daily loss that ends the day,
+  no leverage, everything closed by 15:10.
+- **Live** needs three switches: `ALGO_LIVE=1` on the server, a Kite login that day, and typing `TRADE LIVE` that day.
+  Each position's stop sits at the exchange. Every order is tagged and the runner rebuilds its view from the
+  broker's order book each tick, so a crash or a lost reply does not double an order. The tests drive it with a
+  fake broker that loses replies, refuses orders and fills late. It has not yet placed an order on a real account.
+
+Over the 59 sessions to 24 Dec 2026, none of the three made money after charges with the default settings.
+That is the starting point, not a strategy to switch on.
+
+Settings: `ALGO_TOKEN` (the page's passphrase), `ALGO_LIVE`, `ALGO_MAX_ORDER_VALUE`, `KITE_API_KEY`,
+`KITE_API_SECRET`, `KITE_USER_ID`, `ALGO_CHAT_ID`, `SITE_URL`.
+
 ## Endpoints
+
+The scanner and ideas endpoints take `?market=IN` (default) or `US`.
 
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/research/{symbol}` | Research agent, NDJSON event stream |
 | GET | `/api/ideas?n=8` | Idea engine, NDJSON event stream |
-| GET | `/api/scanner/snapshot` | Latest scan: meta + one row per stock (from Redis) |
+| GET | `/api/scanner/snapshot` | Latest scan: `{meta, cols, rows}`, each row an array in `cols` order |
 | GET | `/api/scanner/status` | Batch job progress |
 | POST | `/api/scanner/run` | Start a scan in the background (409 if one is running) |
 | GET | `/api/scanner/stock/{symbol}` | One stock's screener row |
-| GET | `/api/scanner/chart/{symbol}?bars=260` | OHLCV + EMA/RSI arrays from Postgres |
+| GET | `/api/scanner/chart/{symbol}?bars=260&tf=D` | OHLCV + EMA/RSI arrays from Postgres, `tf=W` for weekly |
+| GET | `/api/scanner/closes?on=2026-11-02` | Every stock's close on a past date |
+| GET | `/api/scanner/indices?days=365` | Daily closes of the market's indices |
+| GET/PUT | `/api/sync` | One person's lists and notes, keyed by the `X-Sync-Code` header |
+| | `/api/algo/*` | Algo page, needs the `X-Algo-Token` header |
 | GET | `/api/scanner/breadth?limit=260` | Market-breadth history |
 
 ## Notes
@@ -114,4 +158,6 @@ Config: `GROQ_API_KEY`, `GROQ_MODEL` (default `llama-3.3-70b-versatile`), `DATAB
 - yfinance data is end-of-day and unofficial. `_download` in `app/screener/job.py` is the only
   place to change to swap in NSE bhavcopy or a broker API.
 - Every scan is kept in Postgres `snapshots`, so scan history / time travel is a query away.
+- Fund stakes come from each company's quarterly shareholding filing and count every mutual fund,
+  index funds included. Monthly fund-by-fund buying needs a paid feed or parsing each AMC's portfolio file.
 - Education only. Not investment advice.

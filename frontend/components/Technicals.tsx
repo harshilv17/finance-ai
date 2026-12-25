@@ -1,13 +1,14 @@
 "use client";
 
-import type { Row } from "@/lib/screener";
+import { MARKETS, marketOf, num } from "@/lib/market";
+import type { FullRow } from "@/lib/screener";
 
 const RULES: Record<string, string> = {
   priceAboveSma150: "Price > SMA 150",
   sma150Rising: "SMA 150 rising (1m)",
   ema50AboveEma200: "EMA 50 > EMA 200",
   ema200Rising: "EMA 200 rising (1m)",
-  rsPositive: "Beating Nifty (50d)",
+  rsPositive: "Beating the index (50d)",
   weeklyHigherHighLow: "Weekly higher high & low",
   priceAboveWeeklyEma50: "Price > weekly EMA 50",
 };
@@ -21,7 +22,7 @@ function Stat({ label, value, good }: { label: string; value: string; good?: boo
   );
 }
 
-export default function Technicals({ t }: { t: Row }) {
+export default function Technicals({ t }: { t: FullRow }) {
   const p = t.dailyPivots;
   return (
     <div className="space-y-4">
@@ -31,7 +32,7 @@ export default function Technicals({ t }: { t: Row }) {
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <Stat label="RS tier vs Nifty" value={`${t.rsTier ?? "—"} · ${t.rsRankScore?.toFixed(0) ?? "—"} ${t.rsRankTrend === "up" ? "▲" : t.rsRankTrend === "down" ? "▼" : ""}`} good={t.rsTier ? t.rsTier <= "B" : null} />
+        <Stat label={`RS tier vs ${MARKETS[marketOf(t.symbol)].bench}`} value={`${t.rsTier ?? "—"} · ${t.rsRankScore?.toFixed(0) ?? "—"} ${t.rsRankTrend === "up" ? "▲" : t.rsRankTrend === "down" ? "▼" : ""}`} good={t.rsTier ? t.rsTier <= "B" : null} />
         <Stat label="Stage 2" value={`${t.stage2Score}/7`} good={t.stage2Pass} />
         <Stat label="RSI 14 / MA" value={`${t.rsi ?? "—"} / ${t.rsiMa ?? "—"}`} good={t.rsiAboveMa} />
         <Stat label="EMA 20/50/200" value={t.emaAligned ? "Aligned ↑" : t.aboveEma200 ? "Above 200" : "Below 200"} good={t.emaAligned || t.aboveEma200} />
@@ -70,7 +71,7 @@ export default function Technicals({ t }: { t: Row }) {
             ))}
           </div>
           <div className="text-xs text-muted mt-3">
-            RS vs Nifty: 5d {t.rs5 ?? "—"} · 20d {t.rs20 ?? "—"} · 50d {t.rs50 ?? "—"} pts · 52w-high dist {t.w52HighDist}%
+            RS vs {MARKETS[marketOf(t.symbol)].bench}: 5d {t.rs5 ?? "—"} · 20d {t.rs20 ?? "—"} · 50d {t.rs50 ?? "—"} pts · 52w-high dist {t.w52HighDist}%
           </div>
         </div>
       </div>
@@ -78,13 +79,16 @@ export default function Technicals({ t }: { t: Row }) {
         <div>
           <div className="text-xs text-muted mb-2">Fundamentals · refreshed weekly</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Stat label="Market cap" value={t.mcapCr == null ? "—" : `₹${Math.round(t.mcapCr).toLocaleString("en-IN")} Cr`} />
+            <Stat label="Market cap" value={t.mcapCr == null ? "—" : `${MARKETS[marketOf(t.symbol)].unit.replace(" ", "")} ${num(t.symbol, Math.round(t.mcapCr))}`} />
             <Stat label="P/E" value={t.pe?.toFixed(1) ?? "—"} />
             <Stat label="P/B" value={t.pb?.toFixed(1) ?? "—"} />
             <Stat label="ROE" value={t.roe == null ? "—" : `${t.roe.toFixed(1)}%`} good={t.roe == null ? null : t.roe >= 15} />
             <Stat label="Operating margin" value={t.opm == null ? "—" : `${t.opm.toFixed(1)}%`} />
             <Stat label="Sales growth (YoY)" value={t.revG == null ? "—" : `${t.revG.toFixed(1)}%`} good={t.revG == null ? null : t.revG >= 0} />
             <Stat label="Profit growth (YoY)" value={t.epsG == null ? "—" : `${t.epsG.toFixed(1)}%`} good={t.epsG == null ? null : t.epsG >= 0} />
+            {t.mfPct != null && (
+              <Stat label="Held by mutual funds" value={`${t.mfPct.toFixed(1)}%${t.mfChg ? ` (${t.mfChg > 0 ? "+" : ""}${t.mfChg.toFixed(2)})` : ""}`} good={t.mfChg ? t.mfChg > 0 : null} />
+            )}
             <Stat label="Debt / equity" value={t.de == null ? "—" : `${t.de.toFixed(0)}%`} good={t.de == null ? null : t.de < 100} />
           </div>
         </div>

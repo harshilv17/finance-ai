@@ -1,4 +1,4 @@
-"""Tools the research agent can call. Each returns JSON-safe dicts; money in ₹ crore."""
+"""Tools the research agent can call. Each returns JSON-safe dicts; money in ₹ crore (India) or $ million (US)."""
 from __future__ import annotations
 
 import math
@@ -10,8 +10,10 @@ import yfinance as yf
 
 from app.news import fetch_google_news
 from app.screener import store
+from app.screener.markets import MARKETS, market_of, yahoo
 
-CRORE = 1e7
+
+UNIT = {"IN": "₹ crore", "US": "$ million"}
 
 
 def _clean(v: Any) -> Any:
@@ -20,9 +22,9 @@ def _clean(v: Any) -> Any:
     return v
 
 
-def _cr(v: Any) -> float | None:
+def _cr(v: Any, unit: float) -> float | None:
     v = _clean(v)
-    return None if v is None else round(v / CRORE, 1)
+    return None if v is None else round(v / unit, 1)
 
 
 def _pct(v: Any) -> float | None:
@@ -31,14 +33,14 @@ def _pct(v: Any) -> float | None:
 
 
 def _row(symbol: str) -> dict | None:
-    snap = store.latest_snapshot()
+    snap = store.latest_snapshot(market_of(symbol))
     return next((r for r in snap["rows"] if r["symbol"] == symbol), None) if snap else None
 
 
-def _ratios(info: dict) -> dict:
+def _ratios(info: dict, unit: float) -> dict:
     g = lambda k: _clean(info.get(k))  # noqa: E731
     return {
-        "marketCapCr": _cr(info.get("marketCap")),
+        "marketCapCr": _cr(info.get("marketCap"), unit),
         "price": g("currentPrice") or g("regularMarketPrice"),
         "trailingPE": g("trailingPE"), "forwardPE": g("forwardPE"),
         "priceToBook": g("priceToBook"), "evToEbitda": g("enterpriseToEbitda"),
@@ -54,9 +56,9 @@ def _ratios(info: dict) -> dict:
 
 
 def get_company_profile(symbol: str) -> dict:
-    info = yf.Ticker(f"{symbol}.NS").info or {}
+    info = yf.Ticker(yahoo(symbol)).info or {}
     if not (info.get("currentPrice") or info.get("regularMarketPrice")):
-        return {"error": f"No data for {symbol} on NSE"}
+        return {"error": f"No data for {symbol}"}
     return {
         "symbol": symbol,
         "name": info.get("longName") or info.get("shortName"),
@@ -66,7 +68,7 @@ def get_company_profile(symbol: str) -> dict:
         "fiftyTwoWeekLow": _clean(info.get("fiftyTwoWeekLow")),
         "promoterHoldingPct": _pct(info.get("heldPercentInsiders")),
         "institutionHoldingPct": _pct(info.get("heldPercentInstitutions")),
-        **_ratios(info),
+        "moneyUnit": UNIT[market_of(symbol)], **_ratios(info, MARKETS[market_of(symbol)].unit),
     }
 
 
@@ -82,7 +84,7 @@ def get_financial_statements(symbol: str, statement: str, period: str = "annual"
     if statement not in STATEMENT_ROWS:
         return {"error": f"statement must be one of {list(STATEMENT_ROWS)}"}
     attr, rows = STATEMENT_ROWS[statement]
-    t = yf.Ticker(f"{symbol}.NS")
+    t, market = yf.Ticker(yahoo(symbol)), market_of(symbol)
     df: pd.DataFrame = getattr(t, f"quarterly_{attr}" if period == "quarterly" else attr)
     if df is None or df.empty:
         return {"error": f"No {period} {statement} statement for {symbol}"}
@@ -91,15 +93,16 @@ def get_financial_statements(symbol: str, statement: str, period: str = "annual"
     for r in rows:
         if r in df.index:
             vals = df.loc[r]
-            out[r] = {c.date().isoformat(): (round(float(v), 2) if r == "Diluted EPS" else _cr(float(v)))
+            out[r] = {c.date().isoformat(): (round(float(v), 2) if r == "Diluted EPS" else _cr(float(v), MARKETS[market].unit))
                       for c, v in vals.items() if not pd.isna(v)}
     return {"symbol": symbol, "statement": statement, "period": period,
-            "unit": "₹ crore (EPS in ₹)", "rows": out}
+            "unit": f"{UNIT[market]} (EPS per share)", "rows": out}
 
 
 def get_peers(symbol: str, limit: int = 5) -> dict:
     """Same-sector stocks, nearest in market-cap bucket, with valuation ratios."""
-    snap = store.latest_snapshot()
+    market = market_of(symbol)
+    snap = store.latest_snapshot(market)
     me = _row(symbol)
     if not snap or not me:
         return {"error": f"{symbol} not in the screener universe; peers unavailable"}
@@ -109,12 +112,12 @@ def get_peers(symbol: str, limit: int = 5) -> dict:
 
     def one(sym: str) -> dict:
         try:
-            info = yf.Ticker(f"{sym}.NS").info or {}
+            info = yf.Ticker(yahoo(sym)).info or {}
         except Exception as e:  # one bad peer must not sink the comparison
             return {"symbol": sym, "error": str(e)}
         keep = ("marketCapCr", "trailingPE", "priceToBook", "evToEbitda", "roePct",
                 "operatingMarginPct", "revenueGrowthYoYPct", "debtToEquityPct")
-        return {"symbol": sym, "name": info.get("shortName"), **{k: v for k, v in _ratios(info).items() if k in keep}}
+        return {"symbol": sym, "name": info.get("shortName"), **{k: v for k, v in _ratios(info, MARKETS[market].unit).items() if k in keep}}
 
     with ThreadPoolExecutor(max_workers=limit or 1) as ex:
         peers = list(ex.map(one, picked))
@@ -139,9 +142,8 @@ async def get_news(symbol: str) -> dict:
 
 
 def get_market_breadth(symbol: str = "") -> dict:
-    """Latest market breadth (all stocks + per cap bucket). `symbol` is ignored; the agent
-    loop passes it to every tool."""
-    hist = store.breadth_history(1)
+    """Latest breadth (all stocks + per cap bucket) of the market `symbol` trades in."""
+    hist = store.breadth_history(1, market_of(symbol))
     return hist[-1] if hist else {"error": "No breadth data yet; run a scan"}
 
 
@@ -154,7 +156,7 @@ TOOLS: dict[str, Callable] = {
     "get_news": get_news,
 }
 
-_sym = {"symbol": {"type": "string", "description": "NSE symbol without suffix, e.g. TCS"}}
+_sym = {"symbol": {"type": "string", "description": "Symbol as given, e.g. TCS or AAPL.US"}}
 
 SCHEMAS = [
     {"type": "function", "function": {
@@ -179,7 +181,7 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": _sym, "required": ["symbol"]}}},
     {"type": "function", "function": {
         "name": "get_technicals",
-        "description": "Tonight's screener row: trend template score, relative strength vs Nifty, RSI, EMAs, breakout.",
+        "description": "Tonight's screener row: trend template score, relative strength vs the index, RSI, EMAs, breakout.",
         "parameters": {"type": "object", "properties": _sym, "required": ["symbol"]}}},
     {"type": "function", "function": {
         "name": "get_news",

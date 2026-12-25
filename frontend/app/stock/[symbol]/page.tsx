@@ -1,84 +1,28 @@
-"use client";
+import type { Metadata } from "next";
+import { cache } from "react";
+import { preload } from "react-dom";
+import StockView from "@/components/StockView";
+import { ticker } from "@/lib/market";
+import type { FullRow } from "@/lib/screener";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import Link from "next/link";
-import PriceChart from "@/components/PriceChart";
-import Research from "@/components/Research";
-import Technicals from "@/components/Technicals";
-import { fetchChart, fetchTechnicals, type Chart, type Row } from "@/lib/screener";
+type Props = { params: Promise<{ symbol: string }> };
+const symbolOf = async (p: Props) => decodeURIComponent((await p.params).symbol).toUpperCase();
+const rowOf = cache((symbol: string): Promise<FullRow | null> =>
+  fetch(`${process.env.API_URL}/api/scanner/stock/${encodeURIComponent(symbol)}`, { cache: "no-store", signal: AbortSignal.timeout(1500) })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null));
 
-const chg = (v: number | null, label: string) =>
-  v == null ? null : (
-    <span className={v >= 0 ? "text-accent" : "text-danger"}>
-      {v >= 0 ? "+" : ""}
-      {v.toFixed(2)}% <span className="text-muted">{label}</span>
-    </span>
-  );
+export async function generateMetadata(p: Props): Promise<Metadata> {
+  const symbol = await symbolOf(p);
+  const name = (await rowOf(symbol))?.name;
+  return { title: name ? `${ticker(symbol)}: ${name}` : ticker(symbol) };
+}
 
-export default function StockPage() {
-  const symbol = String(useParams<{ symbol: string }>().symbol).toUpperCase();
-  const [row, setRow] = useState<Row | null>(null);
-  const [chart, setChart] = useState<Chart | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [auto, setAuto] = useState(false);
-  useEffect(() => setAuto(new URLSearchParams(window.location.search).has("research")), []);
-
-  useEffect(() => {
-    fetchTechnicals(symbol).then(setRow).catch((e) => setErr(String(e.message ?? e)));
-    fetchChart(symbol).then(setChart).catch(() => {});
-  }, [symbol]);
-
-  return (
-    <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <Link href="/screener" className="text-sm text-muted hover:text-brand">
-        ← Screener
-      </Link>
-
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">{row?.name ?? symbol}</h1>
-          <div className="text-sm text-muted">
-            {symbol} · NSE{row ? ` · ${row.sector} · ${row.marketCap ?? "—"} cap` : ""}
-          </div>
-        </div>
-        {row && (
-          <div className="ml-auto text-right">
-            <div className="text-3xl font-bold tabular-nums">₹{row.currentClose.toLocaleString("en-IN")}</div>
-            <div className="text-sm flex gap-3 justify-end">
-              {chg(row.chg1d, "1D")}
-              {chg(row.chg1m, "1M")}
-            </div>
-          </div>
-        )}
-      </header>
-
-      {err && (
-        <div className="bg-panel border border-border rounded p-3 text-sm text-muted">
-          {symbol} is not in tonight&apos;s scan. The research agent still works for any NSE symbol.
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        <section className="lg:col-span-3 space-y-6">
-          {chart && (
-            <div className="bg-panel border border-border rounded p-5">
-              <div className="text-xs text-muted mb-3">Price · 1Y · daily EMAs</div>
-              <PriceChart chart={chart} />
-            </div>
-          )}
-          {row && (
-            <div className="bg-panel border border-border rounded p-5">
-              <Technicals t={row} />
-            </div>
-          )}
-        </section>
-        <aside className="lg:col-span-2 order-first lg:order-none">
-          <div className="bg-panel border border-border rounded p-5 lg:sticky lg:top-6">
-            <Research key={String(auto)} symbol={symbol} autoStart={auto} />
-          </div>
-        </aside>
-      </div>
-    </main>
-  );
+/** The scan's row for this stock goes out inside the page, so the price is there on first paint. Without it (server
+ *  slow, or stock not in the scan) the browser asks for it itself. */
+export default async function StockPage(p: Props) {
+  const symbol = await symbolOf(p);
+  // The chart asks for this same address once its code has loaded.
+  preload(`/api/scanner/chart/${encodeURIComponent(symbol)}?bars=260&tf=D`, { as: "fetch", crossOrigin: "anonymous" });
+  return <StockView key={symbol} symbol={symbol} initial={await rowOf(symbol)} />;
 }
