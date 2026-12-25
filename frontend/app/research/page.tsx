@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fmtPct, useSummary } from "@/components/landing/data";
-import { ticker } from "@/lib/market";
+import { marketOf, ticker } from "@/lib/market";
 
 const STEPS = [
   ["Company profile", "What the business does, its sector, size and key ratios"],
@@ -18,16 +18,26 @@ export default function ResearchPage() {
   const router = useRouter();
   const { data } = useSummary("all");
   const [q, setQ] = useState("");
+  // The box works before the page's code has loaded, so pick up what was typed until then.
+  const box = useRef<HTMLInputElement>(null);
+  useEffect(() => setQ(box.current!.value), []);
   const open = (sym: string) => router.push(`/stock/${encodeURIComponent(sym.trim().toUpperCase())}?research=1`);
 
   const matches = useMemo(() => {
     const t = q.trim().toLowerCase();
     if (!t || !data) return [];
     const size = ["Large", "Mid", "Small", "Micro", "SME", "Nano"];
+    // Exact ticker, then names and tickers that start with it, then names that contain it. Bigger companies first, India before the US.
+    const fit = (s: (typeof data.stocks)[number]) => {
+      const sym = ticker(s.symbol).toLowerCase(), name = (s.name ?? "").toLowerCase();
+      return sym === t ? 0 : sym.startsWith(t) || name.startsWith(t) ? 1 : name.includes(t) ? 2 : 3;
+    };
     return data.stocks
-      .filter((s) => s.symbol.toLowerCase().startsWith(t) || (s.name ?? "").toLowerCase().includes(t))
-      .sort((a, b) => +(ticker(b.symbol).toLowerCase() === t) - +(ticker(a.symbol).toLowerCase() === t) || size.indexOf(a.cap ?? "Nano") - size.indexOf(b.cap ?? "Nano"))
-      .slice(0, 8);
+      .map((s) => ({ s, k: fit(s) * 100 + size.indexOf(s.cap ?? "Nano") * 10 + +(marketOf(s.symbol) === "US") }))
+      .filter((x) => x.k < 300)
+      .sort((a, b) => a.k - b.k)
+      .slice(0, 8)
+      .map((x) => x.s);
   }, [q, data]);
 
   const picks = useMemo(
@@ -60,7 +70,8 @@ export default function ResearchPage() {
           <input
             id="q"
             autoFocus
-            value={q}
+            ref={box}
+            defaultValue=""
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search a symbol or company, e.g. Tata Motors"
             className="flex-1 bg-transparent px-4 text-lg outline-none placeholder:text-muted/70"
