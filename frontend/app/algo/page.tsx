@@ -46,10 +46,13 @@ export default function AlgoPage() {
       </header>
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {locked && (
+        <>
+        <p className="text-sm text-muted max-w-3xl">This page can place real orders, so it opens only with the owner&apos;s passphrase. The <a href="/screener" className="text-brand hover:underline">screener</a> and <a href="/research" className="text-brand hover:underline">research</a> are open to everyone.</p>
         <form className={`${card} max-w-md flex gap-2`} onSubmit={(e) => { e.preventDefault(); pass.set(String(new FormData(e.currentTarget).get("p"))); load(); }}>
           <input name="p" type="password" autoFocus autoComplete="current-password" placeholder="Algo passphrase" aria-label="Algo passphrase" className={`${field} flex-1`} />
           <button className={primary}>Unlock</button>
         </form>
+        </>
       )}
       {s && (
         <>

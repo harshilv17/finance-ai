@@ -3,7 +3,9 @@
 import StockGrid from "./StockGrid";
 import Counter from "./Counter";
 import Link from "next/link";
-import { PLACEHOLDER, type Summary } from "./data";
+import { useRouter } from "next/navigation";
+import { useCallback, useState } from "react";
+import { PLACEHOLDER, fmtPct, type Stock, type Summary } from "./data";
 
 function Line({ children, delay }: { children: React.ReactNode; delay: number }) {
   return (
@@ -16,6 +18,10 @@ function Line({ children, delay }: { children: React.ReactNode; delay: number })
 }
 
 export default function Hero({ data, missing }: { data: Summary | null; missing: boolean }) {
+  const router = useRouter();
+  const [on, setOn] = useState<Stock | null>(null);
+  // On a phone the first press names the stock; the line under the grid opens it.
+  const open = useCallback((s: Stock) => { if (matchMedia("(hover: hover)").matches) router.push(`/stock/${s.symbol}`); }, [router]);
   const date = data ? new Date(data.meta.scanDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : null;
   return (
     <section className="relative min-h-[calc(100vh-4rem)] grain overflow-hidden">
@@ -65,8 +71,17 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
               <i className="h-2 w-2 rounded-sm bg-accent inline-block ml-2" /> up
             </span>
           </div>
-          <StockGrid stocks={data?.stocks ?? PLACEHOLDER} />
-          <p className="font-mono text-[11px] text-muted mt-3">Grouped by sector. Hover a square to see the stock.</p>
+          <StockGrid stocks={data?.stocks ?? PLACEHOLDER} onPoint={setOn} onOpen={open} />
+          <p className="font-mono text-[11px] text-muted mt-3 h-6 flex items-center gap-2 whitespace-nowrap">
+            {on ? (
+              <Link href={`/stock/${on.symbol}`} className="flex items-center gap-2 min-w-0 hover:text-brand">
+                <span className="text-paper">{on.symbol}</span>
+                <span className="truncate">{on.sector}</span>
+                <span className={(on.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}>{fmtPct(on.chg1d)}</span>
+                <span aria-hidden>→</span>
+              </Link>
+            ) : "Grouped by sector. Point at a square."}
+          </p>
         </div>
       </div>
     </section>

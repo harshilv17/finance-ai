@@ -11,16 +11,17 @@ export const pill = (on: boolean) =>
   `px-3 py-1.5 rounded-full text-sm border transition-colors ${
     on ? "bg-brand/15 border-brand text-brand" : "bg-panel border-border text-muted hover:text-paper"
   }`;
-export const field = "bg-panel border border-border rounded px-2.5 py-1.5 text-sm outline-none focus:border-brand";
-export const quiet = "text-sm text-muted hover:text-brand";
+/** 16 px on phones: iOS zooms the page into anything smaller. */
+export const field = "bg-panel border border-border rounded px-2.5 py-1.5 text-base sm:text-sm outline-none focus:border-brand";
+export const quiet = "py-1 text-sm text-muted hover:text-brand";
 
 export function Segment<T extends string>({ value, options, onChange, label }: {
   value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-max bg-panel border border-border rounded overflow-hidden text-xs">
+    <div role="group" aria-label={label} className="flex w-max max-w-full bg-panel border border-border rounded overflow-x-auto text-xs">
       {options.map(([v, text]) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={`px-3 py-1.5 whitespace-nowrap ${value === v ? "bg-brand text-bg font-medium" : "text-muted hover:text-paper"}`}>
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={`px-3 py-1.5 min-h-8 whitespace-nowrap transition-colors ${value === v ? "bg-brand text-bg font-medium" : "text-muted hover:text-paper"}`}>
           {text}
         </button>
       ))}
@@ -30,13 +31,16 @@ export function Segment<T extends string>({ value, options, onChange, label }: {
 
 /** Native modal dialog: focus trap, Esc and backdrop come from the browser.
  *  Margins are !important because a parent's space-y-* would otherwise push the dialog down. */
-export function Dialog({ open, onClose, title, side, children }: {
-  open: boolean; onClose: () => void; title: string; side?: boolean; children: React.ReactNode;
+export function Dialog({ open, onClose, title, side, top, children }: {
+  open: boolean; onClose: () => void; title: string; side?: boolean; top?: boolean; children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
-    if (open && !d?.open) d?.showModal();
+    if (open && d && !d.open) {
+      d.showModal();
+      d.querySelector<HTMLElement>("[data-focus]")?.focus(); // showModal picks the close button, whatever autoFocus says
+    }
     if (!open && d?.open) d.close();
   }, [open]);
   return (
@@ -47,19 +51,40 @@ export function Dialog({ open, onClose, title, side, children }: {
       data-lenis-prevent
       aria-label={title}
       className={`bg-panel text-paper border border-border p-0 backdrop:bg-black/60 ${
-        side ? "!my-0 ml-auto mr-0 h-dvh max-h-none w-full max-w-xl" : "!m-auto rounded-xl w-[calc(100%-2rem)] max-w-4xl max-h-[88vh]"
+        side ? "!my-0 ml-auto mr-0 h-dvh max-h-none w-full max-w-xl" : `!mx-auto rounded-xl w-[calc(100%-2rem)] max-h-[88vh] ${top ? "!mt-[10vh] !mb-auto max-w-xl" : "!my-auto max-w-4xl"}`
       }`}
     >
       {open && (
         <div className={`flex flex-col ${side ? "h-full" : "max-h-[88vh]"}`}>
           <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
             <h2 className="font-display text-xl font-semibold">{title}</h2>
-            <button onClick={onClose} aria-label="Close" className="text-muted hover:text-paper text-xl leading-none px-2">×</button>
+            <button onClick={onClose} aria-label="Close" className="text-muted hover:text-paper text-xl leading-none w-9 h-9 -mr-2">×</button>
           </div>
           {children}
         </div>
       )}
     </dialog>
+  );
+}
+
+export type Note = { text: string; undo?: () => void };
+/** One line at the bottom of the screen that says what just happened, with a way back. */
+export function Toast({ note, close }: { note: Note | null; close: () => void }) {
+  useEffect(() => {
+    if (!note) return;
+    const id = setTimeout(close, note.undo ? 6000 : 2500);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note]);
+  return (
+    <div role="status" className="!mt-0 fixed z-[70] inset-x-0 bottom-20 sm:bottom-6 flex justify-center pointer-events-none px-4">
+      {note && (
+        <div className="sheet [--from:0_12px] pointer-events-auto flex items-center gap-4 rounded-full border border-border bg-panel shadow-xl pl-5 pr-2 h-11 text-sm">
+          <span className="pr-3">{note.text}</span>
+          {note.undo && <button onClick={() => { note.undo!(); close(); }} className="h-8 px-3 rounded-full text-brand font-medium hover:bg-bg">Undo</button>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -83,7 +108,7 @@ export function Menu({ label, children, wide }: { label: React.ReactNode; childr
   return (
     <details ref={ref} className="relative">
       <summary className={`${field} cursor-pointer list-none [&::-webkit-details-marker]:hidden whitespace-nowrap`}>{label} ▾</summary>
-      <div data-lenis-prevent className={`fixed inset-x-3 bottom-3 z-40 sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:mt-1 ${wide ? "sm:w-96" : "sm:w-64"} max-h-[70vh] overflow-y-auto bg-panel border border-border rounded-lg shadow-xl p-3`}>
+      <div data-lenis-prevent className={`fixed inset-x-3 bottom-[4.5rem] z-[60] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:mt-1 sm:z-40 ${wide ? "sm:w-96" : "sm:w-64"} max-h-[70vh] overflow-y-auto bg-panel border border-border rounded-lg shadow-xl p-3`}>
         {children}
       </div>
     </details>

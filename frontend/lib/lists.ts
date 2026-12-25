@@ -31,6 +31,14 @@ export function useStored<T>(key: string, init: T, load: (raw: unknown) => T = (
   ];
 }
 
+/** Stocks opened lately, newest first, for the search box. */
+export function remember(symbol: string) {
+  try {
+    const old: string[] = JSON.parse(localStorage.getItem("fa:recent") ?? "[]");
+    localStorage.setItem("fa:recent", JSON.stringify([symbol, ...old.filter((s) => s !== symbol)].slice(0, 8)));
+  } catch {}
+}
+
 export const LIST_IDS = ["A", "B", "C"] as const;
 export type ListId = (typeof LIST_IDS)[number];
 /** `at` and `px`: the scan date and close when the stock was added, for performance since then. */

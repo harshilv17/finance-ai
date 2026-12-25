@@ -6,7 +6,7 @@ import CandleChart, { CHART_EMAS, EMA_TOKEN, type ChartEma } from "@/components/
 import Research from "@/components/Research";
 import { Segment, field } from "@/components/screener/ui";
 import Technicals from "@/components/Technicals";
-import { LIST_IDS, NO_LISTS, useStored, type Lists } from "@/lib/lists";
+import { LIST_IDS, NO_LISTS, remember, useStored, type Lists } from "@/lib/lists";
 import { MARKETS, marketOf, price, ticker } from "@/lib/market";
 import { fetchTechnicals, type FullRow } from "@/lib/screener";
 
@@ -26,6 +26,7 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
   const [notes, setNotes] = useStored<Record<string, string>>("fa:notes", {});
   const [err, setErr] = useState<string | null>(null);
   const [auto, setAuto] = useState(false);
+  useEffect(() => remember(symbol), [symbol]);
   useEffect(() => setAuto(new URLSearchParams(window.location.search).has("research")), []);
 
   useEffect(() => {
@@ -91,7 +92,7 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
             <div className="flex flex-wrap items-center gap-3">
               <Segment label="Timeframe" value={tf} onChange={setTf} options={[["D", "Daily"], ["W", "Weekly"]]} />
               {CHART_EMAS.map((e) => (
-                <label key={e} className="text-xs text-muted flex items-center gap-1.5 cursor-pointer">
+                <label key={e} className="py-1.5 text-xs text-muted flex items-center gap-1.5 cursor-pointer">
                   <input type="checkbox" checked={emas.includes(e)} onChange={() => setEmas(CHART_EMAS.filter((x) => (x === e) !== emas.includes(x)))} style={{ accentColor: `rgb(var(--${EMA_TOKEN[e]}))` }} />
                   EMA {e}
                 </label>

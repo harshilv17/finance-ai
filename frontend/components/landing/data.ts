@@ -24,10 +24,11 @@ export type Summary = {
 };
 
 /** "core": the 750 stocks of the Nifty Total Market, for the landing page. "all": both markets, for search. */
-export function useSummary(scope: "core" | "all" = "core") {
+export function useSummary(scope: "core" | "all" = "core", on = true) {
   const [data, setData] = useState<Summary | null>(null);
   const [missing, setMissing] = useState(false);
   useEffect(() => {
+    if (!on) return;
     fetch(`/api/scanner/summary?scope=${scope}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((d: Packed<Summary["meta"] & { breadth: BreadthPoint | null }>) => {
@@ -37,7 +38,7 @@ export function useSummary(scope: "core" | "all" = "core") {
         setData({ meta: d.meta, stocks, breadth: d.meta.breadth });
       })
       .catch(() => setMissing(true));
-  }, [scope]);
+  }, [scope, on]);
   return { data, missing };
 }
 
