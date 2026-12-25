@@ -28,7 +28,7 @@ export default function HealthPanel({ open, onClose, rows, symbol, setSymbol, li
       <div className="overflow-y-auto px-5 py-4 min-h-[22rem]">
         {tab === "stock" && (
           <>
-            <input autoFocus list="hc-symbols" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} placeholder="Type a symbol, e.g. TCS" aria-label="Symbol" className={`${field} w-full mb-4`} />
+            <input data-focus list="hc-symbols" value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} placeholder="Type a symbol, e.g. TCS" aria-label="Symbol" className={`${field} w-full mb-4`} />
             <datalist id="hc-symbols">{rows.map((r) => <option key={r.symbol} value={ticker(r.symbol)}>{r.name}</option>)}</datalist>
             {row ? <One r={row} /> : <p className="text-sm text-muted">{symbol ? `${symbol} is not in the latest scan.` : "Pick a stock to see what passes and what fails."}</p>}
           </>

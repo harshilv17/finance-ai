@@ -55,12 +55,12 @@ export default function ChartGrid({ rows, tf, setTf }: { rows: Row[]; tf: TF; se
         <Segment label="Period" value={p.months} onChange={(months) => setP({ ...p, months })} options={[["3", "3M"], ["6", "6M"], ["12", "1Y"]]} />
         <Segment label="Charts per row" value={p.per} onChange={(per) => setP({ ...p, per })} options={[["1", "1 a row"], ["2", "2"], ["3", "3"]]} />
         {CHART_EMAS.map((e) => (
-          <label key={e} className="text-xs text-muted flex items-center gap-1.5 cursor-pointer">
+          <label key={e} className="py-1.5 text-xs text-muted flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={p.emas.includes(e)} onChange={() => setP({ ...p, emas: CHART_EMAS.filter((x) => (x === e) !== p.emas.includes(x)) })} style={{ accentColor: `rgb(var(--${EMA_TOKEN[e]}))` }} />
             EMA {e}
           </label>
         ))}
-        <label className="text-xs text-muted flex items-center gap-1.5 cursor-pointer">
+        <label className="py-1.5 text-xs text-muted flex items-center gap-1.5 cursor-pointer">
           <input type="checkbox" checked={p.rsi} onChange={() => setP({ ...p, rsi: !p.rsi })} />RSI
         </label>
         <button onClick={exportPage} className={`${quiet} ml-auto`}>Save page as image</button>
