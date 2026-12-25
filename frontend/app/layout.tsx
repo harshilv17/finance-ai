@@ -7,7 +7,7 @@ import { THEME_SCRIPT } from "@/lib/theme-script";
 
 const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", weight: ["400", "600", "800"] });
 const body = Figtree({ subsets: ["latin"], variable: "--font-body" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono" });
+const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", preload: false }); // only on a few labels
 
 export const metadata: Metadata = {
   title: "Finance AI: stock screener and AI research for India and the US",

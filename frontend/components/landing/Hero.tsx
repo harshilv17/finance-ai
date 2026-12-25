@@ -1,19 +1,16 @@
 "use client";
 
-import { motion } from "motion/react";
 import StockGrid from "./StockGrid";
 import Counter from "./Counter";
 import Link from "next/link";
 import { PLACEHOLDER, type Summary } from "./data";
 
-const ease = [0.2, 0.8, 0.2, 1] as const;
-
 function Line({ children, delay }: { children: React.ReactNode; delay: number }) {
   return (
     <span className="block overflow-hidden pb-[0.08em]">
-      <motion.span className="block" initial={{ y: "110%" }} animate={{ y: 0 }} transition={{ duration: 0.9, ease, delay }}>
+      <span className="block rise" style={{ animationDelay: `${delay}s` }}>
         {children}
-      </motion.span>
+      </span>
     </span>
   );
 }
@@ -24,14 +21,9 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
     <section className="relative min-h-[calc(100vh-4rem)] grain overflow-hidden">
       <div className="max-w-[1400px] mx-auto px-5 pt-16 lg:pt-24 pb-16 grid lg:grid-cols-[1.3fr_1fr] gap-12 items-center">
         <div>
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.1 }}
-            className="text-sm text-muted"
-          >
+          <p className="text-sm text-muted">
             Nifty Total Market{date ? `, scanned after the close on ${date}` : missing ? ", first scan in progress" : ""}
-          </motion.p>
+          </p>
           <h1 className="font-display font-bold tracking-tight leading-[1.05] text-[clamp(2.5rem,4.6vw,4.5rem)] mt-4">
             <Line delay={0.15}>
               <Counter value={data?.meta.total ?? null} /> stocks in.
@@ -43,20 +35,16 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
               worth a look.
             </Line>
           </h1>
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.6, ease }}
-            className="mt-6 max-w-xl text-lg text-muted leading-relaxed"
+          <p
+            style={{ animationDelay: "0.3s" }}
+            className="enter mt-6 max-w-xl text-lg text-muted leading-relaxed"
           >
             After each close, Finance AI scans every stock in India and the US for trend, relative strength and
             breakouts. Filter the list, then get an AI research report on any stock.
-          </motion.p>
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.75, duration: 0.6, ease }}
-            className="mt-10 flex flex-wrap gap-4"
+          </p>
+          <div
+            style={{ animationDelay: "0.4s" }}
+            className="enter mt-10 flex flex-wrap gap-4"
           >
             <Link href="/screener" className="inline-flex items-center gap-2 rounded-full bg-brand text-bg font-semibold px-6 py-3 hover:bg-paper transition-colors">
               Open screener <span aria-hidden>→</span>
@@ -64,14 +52,11 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             <Link href="/research" className="inline-flex items-center rounded-full border border-border px-6 py-3 hover:border-brand hover:text-brand transition-colors">
               Research a stock with AI
             </Link>
-          </motion.div>
+          </div>
         </div>
-        <motion.div
-          initial={{ opacity: 0, rotateX: 18, y: 40 }}
-          animate={{ opacity: 1, rotateX: 0, y: 0 }}
-          transition={{ duration: 1.1, ease, delay: 0.2 }}
-          style={{ transformPerspective: 1200 }}
-          className="rounded-2xl border border-border bg-panel/70 p-4 sm:p-5 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)]"
+        <div
+          style={{ animationDelay: "0.2s" }}
+          className="tilt rounded-2xl border border-border bg-panel/70 p-4 sm:p-5 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)]"
         >
           <div className="flex items-center justify-between font-mono text-[11px] text-muted mb-3">
             <span>{data ? `${data.stocks.length} stocks · 1-day change` : "750 stocks"}</span>
@@ -82,7 +67,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
           </div>
           <StockGrid stocks={data?.stocks ?? PLACEHOLDER} />
           <p className="font-mono text-[11px] text-muted mt-3">Grouped by sector. Hover a square to see the stock.</p>
-        </motion.div>
+        </div>
       </div>
     </section>
   );
