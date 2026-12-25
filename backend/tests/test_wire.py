@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 import main
 
-ROWS = [{"symbol": f"S{i}", "name": f"Stock {i}", "marketCap": "Large" if i else "Nano", "currentClose": 100 + i, "rsRankScore": i % 99,
+ROWS = [{"symbol": f"S{i}", "name": f"Stock {i}", "marketCap": "Large" if i else "Nano", "currentClose": 100 + i, "rsRankScore": i % 99, "turnoverCr": 9 if i > 20 else 0.1,
          "stage2Pass": i % 2 == 0, "dailyPivots": {"pp": i, "r1": 1}, "weeklyPivots": None, "stage2Rules": {"ema200Rising": True},
          "accumulationDetails": {"volUpDownRatio": 1.5}, "monthlyPivots": {"pp": 9}} for i in range(150)]
 
@@ -19,8 +19,7 @@ def rows_of(r) -> list[dict]:
 def serve(monkeypatch, id_=7):
     meta = {"id": id_, "scanDate": "2026-12-24", "universe": "All", "total": len(ROWS)}
     listed = [store._listed(r) for r in ROWS]
-    first = sorted(listed, key=lambda r: -(r.get("rsRankScore") or -1))[:store.FIRST_ROWS]
-    hit = {"id": id_, "snap": {"meta": meta, "rows": ROWS}, "wire": store.pack(meta, listed), "first": store.pack(meta, first)}
+    hit = {"id": id_, "snap": {"meta": meta, "rows": ROWS}, "wire": store.pack(meta, listed), "first": store.pack(meta, store.opening(listed))}
     monkeypatch.setattr(store, "_latest", lambda m: hit if m == "IN" else None)
     monkeypatch.setattr(store, "breadth_history", lambda n, m="IN": [])
     main._summaries.clear()
@@ -34,10 +33,11 @@ def test_snapshot_keeps_every_stock_and_flattens_what_the_health_check_reads(mon
     assert not store.NOT_LISTED & set(got[0])
 
 
-def test_first_is_the_top_of_the_default_order(monkeypatch):
+def test_first_is_the_top_of_what_the_screener_opens_on(monkeypatch):
     c = serve(monkeypatch)
     full, first = (rows_of(c.get("/api/scanner/snapshot", params=p)) for p in ({}, {"first": True}))
-    assert first == sorted(full, key=lambda r: -r["rsRankScore"] if r["rsRankScore"] else 1)[:100]
+    tradeable = [r for r in full if r["turnoverCr"] >= store.LIQUID]
+    assert len(tradeable) == 129 and first == sorted(tradeable, key=lambda r: -r["rsRankScore"] if r["rsRankScore"] else 1)[:100]
 
 
 def test_browsers_may_keep_only_the_exact_scan_they_asked_for(monkeypatch):

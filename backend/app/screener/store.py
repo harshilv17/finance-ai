@@ -24,6 +24,7 @@ CACHE_TTL = 60  # seconds between checks for a newer snapshot
 _cache: dict[str, dict] = {}  # market -> the parsed latest snapshot and its compressed wire forms
 
 FIRST_ROWS = 100  # what the table shows before anyone scrolls
+LIQUID = 5  # crore rupees or million dollars traded in the day. The screener opens with this filter on
 # Fields the list pages never read. The stock page gets a full row from /api/scanner/stock.
 NOT_LISTED = {
     "nr4", "rs5", "rs20", "rs50", "rs5Rank", "rs20Rank", "rs50Rank", "ema150", "baseLow", "baseHigh", "avgVolume20", "candleCount",
@@ -221,6 +222,11 @@ def _listed(r: dict) -> dict:
             "volUpDown": (r.get("accumulationDetails") or {}).get("volUpDownRatio")}
 
 
+def opening(rows: list[dict]) -> list[dict]:
+    """The rows the screener opens on: strongest first, among stocks people can actually buy and sell."""
+    return sorted(rows, key=lambda r: ((r.get("turnoverCr") or 0) < LIQUID, -(r.get("rsRankScore") or -1)))[:FIRST_ROWS]
+
+
 def pack(meta: dict, rows: list[dict]) -> bytes:
     """Gzipped {meta, cols, data} with one array per column. Similar values side by side compress to well under
     half the size of the same rows one after another."""
@@ -244,7 +250,7 @@ def _refresh(market: str) -> dict | None:
             meta, rows = c.execute("select meta, rows from snapshots where id = %s", (newest,)).fetchone()
             meta = {**meta, "id": newest}
             listed = [_listed(r) for r in rows]
-            first = sorted(listed, key=lambda r: -(r.get("rsRankScore") or -1))[:FIRST_ROWS]
+            first = opening(listed)
             hit = {"id": newest, "snap": {"meta": meta, "rows": rows}, "wire": pack(meta, listed), "first": pack(meta, first)}
             _cache[market] = hit
     hit["checked"] = time.monotonic()

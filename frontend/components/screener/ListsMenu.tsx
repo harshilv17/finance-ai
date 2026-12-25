@@ -43,7 +43,7 @@ export default function ListsMenu({ lists, setLists, view, setView, all, onScree
               <div className="flex items-center gap-2">
                 <span className="w-5 h-5 grid place-items-center rounded text-[11px] border border-border text-muted">{id}</span>
                 <input key={lists[id].name} defaultValue={lists[id].name} maxLength={40} aria-label={`Name of list ${id}`} onBlur={(e) => put(id, { name: e.target.value.trim() || `Watchlist ${id}` })}
-                  className="bg-transparent flex-1 min-w-0 outline-none border-b border-transparent hover:border-border focus:border-brand" />
+                  className="bg-transparent flex-1 min-w-0 py-1 text-base sm:text-sm outline-none border-b border-transparent hover:border-border focus:border-brand" />
                 <span className="text-xs text-muted tabular-nums">{count}</span>
                 {g != null && <span title="Average move since each stock was added" className={`text-xs tabular-nums ${tone(g)}`}>{pct(g)}%</span>}
               </div>

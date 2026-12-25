@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { csvCell, parseHoldings, parseTickers } from "./lists";
 import { resolve, tvSymbol } from "./market";
-import { RULES, cleanSetup, defaults, matches, type Setup, type Val } from "./rules";
+import { treemap } from "./treemap";
+import { findStocks } from "./search";
+import { EMPTY, RULES, START, cleanSetup, defaults, isStart, matches, type Setup, type Val } from "./rules";
 import type { Row } from "./screener";
 
 const row = (x: Partial<Row>) => ({ symbol: "X", currentClose: 100, marketCap: "Large", sector: "IT", rsHist: [], ...x }) as Row;
@@ -34,6 +36,7 @@ assert(gained({ X: 80 }, 25, null) && !gained({ X: 80 }, 26, null) && !gained({ 
 assert(gained(null) && !gained({}), "no date picked changes nothing; a stock with no price that day fails");
 assert.equal(matches([row({ symbol: "AAPL.US" })], { on: d("fno"), cap: "all", sector: "", tf: "D" }, {}, "2026-12-24", "US").length, 1, "India-only rule is skipped in the US");
 assert(hits(d("liquid"), { turnoverCr: 9 }) && !hits(d("liquid"), { turnoverCr: 1 }));
+assert(isStart(START) && isStart({ ...START, tf: "W" }) && isStart(cleanSetup(START)) && !isStart(EMPTY) && !isStart({ ...START, sector: "IT" }));
 assert(hits(d("noted"), { symbol: "NOTED" }) && !hits(d("noted"), {}));
 assert(!hits(d("pe25"), { pe: -4 }) && hits(d("pe25"), { pe: 24 }));
 
@@ -54,4 +57,14 @@ assert.deepEqual(
 assert.deepEqual(parseHoldings("nothing useful"), []);
 assert.equal(csvCell('=cmd|"x"'), `"'=cmd|""x"""`);
 assert.equal(csvCell(-3.2), "-3.2");
+
+const S = (symbol: string, name: string, cap = "Large") => ({ symbol, name, cap });
+const list = [S("RS.US", "Reliance, Inc."), S("RELIANCE", "Reliance Industries"), S("RELY.US", "Remitly", "Mid"), S("TCS", "Tata Consultancy"), S("ZZ", "Old Reliance", "Nano")];
+assert.deepEqual(findStocks(list, "reli").map((s) => s.symbol), ["RELIANCE", "RS.US", "ZZ"]);
+assert.deepEqual([findStocks(list, "rs")[0].symbol, findStocks(list, "  "), findStocks(list, "qqq")], ["RS.US", [], []]);
+
+const vals = [50, 30, 10, 5, 3, 1, 1], tiles = treemap(vals, { x: 10, y: 20, w: 300, h: 200 });
+tiles.forEach((t, i) => assert(Math.abs(t.w * t.h - (vals[i] / 100) * 60000) < 1e-6 && t.x >= 10 - 1e-9 && t.y >= 20 - 1e-9 && t.x + t.w <= 310 + 1e-9 && t.y + t.h <= 220 + 1e-9, "area and bounds"));
+tiles.forEach((a, i) => tiles.slice(i + 1).forEach((b) => assert(a.x + a.w <= b.x + 1e-6 || b.x + b.w <= a.x + 1e-6 || a.y + a.h <= b.y + 1e-6 || b.y + b.h <= a.y + 1e-6, "no overlap")));
+assert(tiles.length === 7 && Math.max(...tiles.slice(0, 3).map((t) => Math.max(t.w / t.h, t.h / t.w))) < 3 && treemap([], { x: 0, y: 0, w: 1, h: 1 }).length === 0);
 console.log(`ok: ${RULES.length} rules`);
