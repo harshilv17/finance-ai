@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsc --noEmit && bun lib/rules.check.ts",
+    "test": "tsc --noEmit && bun lib/rules.check.ts && bun lib/net.check.ts",
     "deploy": "API_URL=https://api.finance.harshil.co opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview"
   },
