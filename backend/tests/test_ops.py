@@ -81,3 +81,13 @@ def test_health_answers_503_when_the_database_is_gone(monkeypatch, well):
     assert not ops._seen  # does not count its own bad news
     assert r.status_code == 503 and "Database" in r.json()["problems"][0]
     assert TestClient(main.app).get("/health").status_code == 200  # restarting the API would not help
+
+
+def test_health_notices_a_backup_that_did_not_happen(monkeypatch, well, tmp_path):
+    monkeypatch.setattr(ops, "BACKUPS", tmp_path)
+    assert len(ops.health(MON)["problems"]) == 2
+    for name, hours in (("finance_ai-2026-12-20.dump", 40), ("finance_ai-2026-12-21.dump", 15), ("last-drill", 24 * 6)):
+        (tmp_path / name).touch()
+        ops.os.utime(tmp_path / name, (MON.timestamp() - hours * 3600,) * 2)
+    assert ops.health(MON)["ok"]
+    assert [p[:14] for p in ops.health(MON + timedelta(hours=13))["problems"] if "Backup" in p] == ["Backup is late"]

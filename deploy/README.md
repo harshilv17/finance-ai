@@ -22,6 +22,25 @@ peaks at about 3 GB on top of the database and the API, so 4 GB is too tight.
 **Update:** `git pull && docker compose up -d --build`. **Stop the algo now:** the button on the Algo page, or
 `docker compose stop scheduler` (stop orders already at the exchange stay there).
 
+## Backups
+
+The `backup` service saves the whole database to `/var/backups/finance-ai` every day at 01:00 UTC, and every Sunday
+restores the newest copy into a scratch database to prove it works. It keeps 7 daily, 4 weekly and 6 monthly copies.
+`/api/health` reports a missing backup or a missed restore check.
+
+**These copies are on the same server as the database.** They cover a bad release or a wrong command, not a lost
+server. Copy the folder to another provider for that.
+
+To go back to a copy (about 5 minutes; everything after that copy is lost):
+```bash
+docker compose exec backup backup.sh restore /backups/finance_ai-2026-12-26.dump   # prints the new database's name
+docker compose stop api scheduler backup
+docker compose exec db psql -U app postgres -c 'alter database finance_ai rename to finance_ai_broken' \
+                                            -c 'alter database restored_1234567890 rename to finance_ai'
+docker compose start api scheduler backup
+```
+Keep `finance_ai_broken` until you are sure, then remove it with `dropdb`.
+
 ## Live trading checklist
 
 1. Kite Connect app at developers.kite.trade. The free Personal plan places orders but has no price data; this
