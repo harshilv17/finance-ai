@@ -39,9 +39,11 @@ def webhook_secret() -> str:
 
 
 def send(chat_id: int, text: str) -> None:
-    httpx.post(f"https://api.telegram.org/bot{token()}/sendMessage", timeout=15, json={
+    r = httpx.post(f"https://api.telegram.org/bot{token()}/sendMessage", timeout=15, json={
         "chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True,
     })
+    if r.is_error:  # not raise_for_status(): its message contains the address, and the address contains the bot token
+        raise RuntimeError(f"Telegram answered {r.status_code}")
 
 
 def init() -> None:
