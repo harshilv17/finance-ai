@@ -8,6 +8,7 @@ x-logs: &logs # without a limit, logs fill the disk one day and the database sto
 
 x-app: &app
   <<: *logs
+  image: finance-ai-app # release.sh keeps the last five, to go back without a rebuild
   build: ../backend
   env_file: .env
   environment:
@@ -48,6 +49,11 @@ services:
     <<: *app
     volumes: ["/var/backups/finance-ai:/backups:ro"] # the health report checks their age
     command: uvicorn main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health', timeout=4)"]
+      interval: 10s
+      start_interval: 1s
+      start_period: 60s
   scheduler: # scans after each close; starts the algo at 09:10 IST on days you armed it
     <<: *app
     command: python -m app.scheduler
