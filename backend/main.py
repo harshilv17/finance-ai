@@ -14,7 +14,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Qu
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
-from app import alerts
+from app import alerts, ops
 from app.algo.api import router as algo_router
 from app.research.agent import research
 from app.research.ideas import candidates, ideas
@@ -25,6 +25,8 @@ from app.screener.markets import MARKETS, market_of
 
 MarketId = Literal["IN", "US"]
 
+ops.setup_logs()
+
 app = FastAPI(title="Finance AI: screener + research agent", version="0.2.0")
 
 app.add_middleware(
@@ -34,6 +36,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(ops.Requests)  # added last, so it is outermost and sees every request
 
 
 app.include_router(algo_router)
@@ -91,8 +94,18 @@ def telegram_bot() -> dict:
 
 
 @app.get("/health")
-def health() -> dict:
+def alive() -> dict:
+    """The process answers. Docker restarts it when this stops."""
     return {"ok": True}
+
+
+@app.get("/api/health")
+def health(response: Response) -> dict:
+    """The product works: data in place, scans on time, answers fast. 503 with the reasons when not."""
+    report = ops.health()
+    if not report["ok"]:
+        response.status_code = 503
+    return report
 
 
 # ---------- sync between one person's devices ----------
