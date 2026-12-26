@@ -1,6 +1,7 @@
 export type Pivots = { pp: number; r1: number; r2: number; s1: number; s2: number };
 
 import type { MarketId } from "./market";
+import { SLOW, getJson, problem, request } from "./net";
 
 /** EMA periods the nightly scan stores, daily (`ema20`) and weekly (`wEma20`). */
 export const EMA_PERIODS = [5, 9, 10, 20, 21, 50, 100, 200] as const;
@@ -212,11 +213,7 @@ export type Chart = { dates: string[] } & Record<
 
 export type IndexHistory = { dates: string[]; series: { symbol: string; name: string; closes: (number | null)[] }[] };
 
-async function get<T>(url: string, cache: RequestCache = "no-store"): Promise<T> {
-  const r = await fetch(url, { cache });
-  if (!r.ok) throw new Error(`${url} → ${r.status}`);
-  return r.json();
-}
+const get = <T,>(url: string, cache: RequestCache = "no-store", ms?: number) => getJson<T>(url, { cache, ms });
 
 /** Tables travel as one array per column, which more than halves the download. */
 export type Packed<M> = { meta: M; cols: string[]; data: unknown[][] };
@@ -227,7 +224,7 @@ export const unpack = <T>({ cols, data }: Packed<unknown>, from = 0, to = data[0
     return row as T;
   });
 async function fetchSnapshot(query: string): Promise<Snapshot> {
-  const p = await get<Packed<Snapshot["meta"]>>(`/api/scanner/snapshot?${query}`, "default");
+  const p = await get<Packed<Snapshot["meta"]>>(`/api/scanner/snapshot?${query}`, "default", 60_000);
   const total = p.data[0]?.length ?? 0;
   const rows: Row[] = [];
   // In slices, with a gap after each, so taps still get through while 5,000 stocks are built on a slow phone.
@@ -264,20 +261,46 @@ export const fetchClosesOn = (day: string, market: MarketId) =>
 export const fetchIndexHistory = (days: number, market: MarketId) => get<IndexHistory>(`/api/scanner/indices?days=${days}&market=${market}`);
 
 export async function runScan(market: MarketId): Promise<void> {
-  const r = await fetch(`/api/scanner/run?market=${market}`, { method: "POST" });
+  const r = await request(`/api/scanner/run?market=${market}`, { method: "POST" });
   if (!r.ok && r.status !== 409) throw new Error(`Run failed (${r.status})`);
 }
 
-/** Read an NDJSON response line by line, calling onEvent for each parsed object. */
-export async function streamNdjson<T>(url: string, onEvent: (e: T) => void): Promise<void> {
-  const r = await fetch(url);
-  if (!r.ok || !r.body) throw new Error(`Request failed (${r.status})`);
-  const reader = r.body.getReader();
+const QUIET = 120_000; // one step of the AI can take 90 s with its retry
+
+/** Read an NDJSON response line by line, calling onEvent for each parsed object. `last` names the event types that end
+ *  it. A stream that goes quiet, or stops before one of those, is an error and not a finished answer. */
+export async function streamNdjson<T extends { type: string }>(url: string, last: T["type"][], onEvent: (e: T) => void): Promise<void> {
+  const stop = new AbortController();
+  let timer = setTimeout(() => stop.abort(), QUIET);
+  let ended = false;
+  try {
+    const r = await fetch(url, { signal: stop.signal });
+    if (!r.ok || !r.body) throw problem(r);
+    await readLines<T>(r.body, (e) => {
+      ended ||= last.includes(e.type);
+      onEvent(e);
+    }, () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop.abort(), QUIET);
+    });
+  } catch (e) {
+    if (stop.signal.aborted) throw new Error(SLOW);
+    if (e instanceof TypeError) throw new Error("The connection dropped. Try again."); // how browsers report a lost network
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!ended) throw new Error("The connection dropped before the answer was finished. Try again.");
+}
+
+async function readLines<T>(body: ReadableStream<Uint8Array>, onEvent: (e: T) => void, onData: () => void): Promise<void> {
+  const reader = body.getReader();
   const dec = new TextDecoder();
   let buf = "";
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
+    onData();
     buf += dec.decode(value, { stream: true });
     const lines = buf.split("\n");
     buf = lines.pop() ?? "";

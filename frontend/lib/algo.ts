@@ -1,3 +1,5 @@
+import { request, type NetError } from "./net";
+
 /** Client for the owner-only algo endpoints. The passphrase stays in this tab's sessionStorage. */
 export type Config = {
   strategy: "orb" | "vwap" | "prevday"; symbols: string[]; side: "both" | "long" | "short"; capital: number; risk_pct: number;
@@ -25,9 +27,14 @@ const KEY = "fa:algo-pass";
 export const pass = { get: () => sessionStorage.getItem(KEY) ?? "", set: (v: string) => sessionStorage.setItem(KEY, v), clear: () => sessionStorage.removeItem(KEY) };
 
 export async function algo<T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: unknown): Promise<T> {
-  const r = await fetch(`/api/algo${path}`, {
+  const r = await request(`/api/algo${path}`, {
+    ms: path === "/backtest" || path === "/paper/today" ? 90_000 : 15_000, // these two download prices first
     method, cache: "no-store", headers: { "X-Algo-Token": pass.get(), ...(body ? { "Content-Type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
+  }).catch((e: NetError) => {
+    if (path === "/stop") throw new Error("No answer from the server, so we don't know if the stop went through. Press it again, and check your positions in the Kite app.");
+    if (path === "/arm") throw new Error("No answer from the server. Reload this page to see whether trading is armed before you try again.");
+    throw e;
   });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) {

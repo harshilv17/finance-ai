@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { getJson } from "@/lib/net";
 import { unpack, type BreadthPoint, type Packed } from "@/lib/screener";
 
 export type Stock = {
@@ -29,9 +30,8 @@ export function useSummary(scope: "core" | "all" = "core", on = true) {
   const [missing, setMissing] = useState(false);
   useEffect(() => {
     if (!on) return;
-    fetch(`/api/scanner/summary?scope=${scope}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: Packed<Summary["meta"] & { breadth: BreadthPoint | null }>) => {
+    getJson<Packed<Summary["meta"] & { breadth: BreadthPoint | null }>>(`/api/scanner/summary?scope=${scope}`, { ms: 30_000 })
+      .then((d) => {
         const stocks = unpack<Stock>(d);
         // Sector bands, strongest first inside each band, so the grid reads like a heat map.
         if (scope === "core") stocks.sort((a, b) => (a.sector ?? "~").localeCompare(b.sector ?? "~") || (b.chg1d ?? 0) - (a.chg1d ?? 0));
