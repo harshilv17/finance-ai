@@ -1,13 +1,14 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Figtree, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import Nav from "@/components/Nav";
 import SmoothScroll from "@/components/SmoothScroll";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 
-const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", weight: ["400", "600", "800"] });
-const body = Figtree({ subsets: ["latin"], variable: "--font-body" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-mono", preload: false }); // only on a few labels
+// Latin letters and ₹ from Google Fonts (all SIL Open Font License), kept here so a build never depends on Google answering.
+const display = localFont({ src: "./fonts/bricolage-grotesque.woff2", variable: "--font-display", weight: "400 800" });
+const body = localFont({ src: "./fonts/figtree.woff2", variable: "--font-body", weight: "300 900" });
+const mono = localFont({ src: "./fonts/jetbrains-mono.woff2", variable: "--font-mono", weight: "100 800", preload: false }); // only on a few labels
 
 export const metadata: Metadata = {
   title: { default: "Finance AI: stock screener and AI research for India and the US", template: "%s · Finance AI" },
