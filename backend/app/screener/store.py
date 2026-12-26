@@ -17,7 +17,9 @@ import psycopg.sql
 import redis
 
 DB_URL = os.getenv("DATABASE_URL", "postgresql:///finance_ai")
-R = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True)
+R = redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0"), decode_responses=True,
+                         socket_connect_timeout=2, socket_timeout=5)
+QUERY_LIMIT_MS = 0  # longest one query may run. 0 = no limit, which the nightly scan needs; the API sets its own
 
 K_STATUS, K_LOCK = "screener:status", "screener:lock"
 CACHE_TTL = 60  # seconds between checks for a newer snapshot
@@ -71,12 +73,13 @@ create table if not exists holdings (
 
 
 def db() -> psycopg.Connection:
-    return psycopg.connect(DB_URL, autocommit=True)
+    return psycopg.connect(DB_URL, autocommit=True, connect_timeout=5, options=f"-c statement_timeout={QUERY_LIMIT_MS}")
 
 
 def init() -> None:
     """Create or update the tables. One process at a time: on a new server the API and the scheduler start together."""
     with db() as c, c.transaction():
+        c.execute("set local statement_timeout = 0")  # a new index on 11 million rows takes longer than a visitor may wait
         c.execute("select pg_advisory_xact_lock(20261224)")
         c.execute(SCHEMA)
 
@@ -239,7 +242,17 @@ def pack(meta: dict, rows: list[dict]) -> bytes:
 
 def _latest(market: str) -> dict | None:
     hit = _cache.get(market)
-    return hit if hit and time.monotonic() - hit["checked"] < CACHE_TTL else _refresh(market)
+    if hit and time.monotonic() - hit["checked"] < CACHE_TTL:
+        return hit
+    try:
+        return _refresh(market)
+    except psycopg.OperationalError:
+        if not hit:
+            raise
+        # Scans change once a day, so the copy in memory is almost certainly still the newest.
+        logging.getLogger("screener").warning("database unavailable; serving the scan in memory", exc_info=True)
+        hit["checked"] = time.monotonic()
+        return hit
 
 
 def _refresh(market: str) -> dict | None:
@@ -335,8 +348,16 @@ def get_status() -> dict:
     return {k: json.loads(v) for k, v in R.hgetall(K_STATUS).items()} or {"status": "idle"}
 
 
-def acquire_lock(ttl: int = 1800) -> bool:
-    return bool(R.set(K_LOCK, "1", nx=True, ex=ttl))
+LOCK_TTL = 1800  # a crashed scan blocks the next one for at most this long
+
+
+def acquire_lock() -> bool:
+    return bool(R.set(K_LOCK, "1", nx=True, ex=LOCK_TTL))
+
+
+def keep_lock() -> None:
+    """Called as a scan makes progress: a first scan can outlast LOCK_TTL."""
+    R.expire(K_LOCK, LOCK_TTL)
 
 
 def release_lock() -> None:
