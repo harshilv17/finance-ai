@@ -10,6 +10,7 @@ import StockTable, { type Sort } from "@/components/screener/StockTable";
 import { Menu, Segment, Toast, field, pill, quiet, type Note } from "@/components/screener/ui";
 import { LIST_IDS, NO_LISTS, csvCell, download, parseTickers, useStored, type ListId, type Lists } from "@/lib/lists";
 import { MARKETS, ticker, tvSymbol, type MarketId } from "@/lib/market";
+import type { NetError } from "@/lib/net";
 import { BY_ID, RULES, START, cleanSetup, defaults, isStart, matches, type Setup, type Val } from "@/lib/rules";
 import { fetchClosesOn, fetchStatus, loadSnapshot, runScan, type BreadthPoint, type Row, type Snapshot, type Status } from "@/lib/screener";
 
@@ -34,7 +35,7 @@ export default function ScreenerPage() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [breadth, setBreadth] = useState<BreadthPoint[]>([]);
   const [status, setStatus] = useState<Status | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<NetError | null>(null);
 
   const [setup, setSetup] = useState<Setup>(START);
   const [q, setQ] = useState("");
@@ -71,7 +72,7 @@ export default function ScreenerPage() {
         });
       });
     } catch (e) {
-      if (wanted.current === m) setErr(e instanceof Error ? e.message : String(e));
+      if (wanted.current === m) setErr(e as NetError);
     }
   }
   useEffect(() => {
@@ -95,7 +96,8 @@ export default function ScreenerPage() {
   useEffect(() => {
     if (status?.status !== "running") return;
     const id = setInterval(async () => {
-      const st = await fetchStatus();
+      const st = await fetchStatus().catch(() => null);
+      if (!st) return; // missed one look; the next is in two seconds
       setStatus(st);
       if (st.status !== "running") load(market);
     }, 2000);
@@ -249,10 +251,16 @@ export default function ScreenerPage() {
 
       {err && !snap && (
         <div role="alert" className="bg-panel border border-border rounded px-6 py-14 text-center text-sm">
-          <p className="font-medium">{err.includes("404") ? `No ${MARKETS[market].label} scan has finished yet` : "We couldn't load the stocks"}</p>
-          <p className="mt-1 text-muted">{err.includes("404") ? "The first one downloads 5 years of prices and can take an hour." : "Your lists, notes and filters are safe. Check your connection, then try again."}</p>
+          <p className="font-medium">{err.status === 404 ? `No ${MARKETS[market].label} scan has finished yet` : "We couldn't load the stocks"}</p>
+          <p className="mt-1 text-muted">{err.status === 404 ? "The first one downloads 5 years of prices and can take an hour." : `Your lists, notes and filters are safe. ${err.message}`}</p>
           <button onClick={() => { setErr(null); load(market); }} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Try again</button>
         </div>
+      )}
+      {err && snap?.partial && (
+        <p role="alert" className="bg-panel border border-border rounded px-4 py-3 text-sm">
+          Only the strongest {snap.rows.length} stocks have loaded. <span className="text-muted">{err.message}</span>{" "}
+          <button onClick={() => { setErr(null); load(market); }} className="text-brand hover:underline">Load the rest</button>
+        </p>
       )}
       {!snap && !err && <Loading />}
       {!!snap?.meta.indices?.length && <IndexStrip indices={snap.meta.indices} />}
@@ -322,7 +330,7 @@ export default function ScreenerPage() {
                   {since && <button onClick={() => setSince("")} aria-label="Clear date" className="hover:text-paper">×</button>}
                 </label>
               )}
-              <span className="text-sm text-muted sm:ml-auto tabular-nums" aria-live="polite">{snap.partial ? `Loading all ${snap.meta.total.toLocaleString()} stocks…` : `${rows.length.toLocaleString()} of ${snap.rows.length.toLocaleString()} stocks`}</span>
+              <span className="text-sm text-muted sm:ml-auto tabular-nums" aria-live="polite">{snap.partial && err ? `${snap.rows.length} of ${snap.meta.total.toLocaleString()} stocks` : snap.partial ? `Loading all ${snap.meta.total.toLocaleString()} stocks…` : `${rows.length.toLocaleString()} of ${snap.rows.length.toLocaleString()} stocks`}</span>
               {tab === "table" && (
                 <fieldset disabled={snap.partial} className="contents">
                   <button onClick={() => copy(rows.map(tvSymbol).join(","), "Tickers copied")} title="Comma-separated EXCHANGE:SYMBOL list, pastes into a TradingView watchlist" className={quiet}>Copy tickers</button>
@@ -377,6 +385,7 @@ export default function ScreenerPage() {
 function Loading() {
   return (
     <div role="status" aria-label="Loading stocks" className="space-y-5">
+      <p className="late absolute px-3 py-2 text-sm text-muted">Taking longer than usual. Still trying…</p>
       <div aria-hidden className="space-y-5">
         <div className="bone rounded border border-border h-10 sm:h-[4.7rem] lg:h-[2.35rem]" />
         <div className="swipe max-sm:gap-2 sm:grid sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 sm:gap-3 pt-[4.5rem] sm:pt-[2.75rem]">{Array.from({ length: 7 }, (_, i) => <div key={i} className="bone rounded border border-border h-[7.4rem] max-sm:w-36" />)}</div>
