@@ -20,6 +20,18 @@ from app.screener.markets import MARKETS
 
 log = logging.getLogger("scheduler")
 RETRY = 1800  # wait this long after a failed scan
+SCAN_LIMIT = 3 * 3600  # the first scan of a market downloads 5 years and can take over an hour
+AFTER_LIMIT = 900
+
+
+def step(module: str, *args: str, limit: int) -> bool:
+    """Run one job in its own process, so the memory it needs is returned when it ends. One that hangs is stopped:
+    it would hold up every later scan, and the algo."""
+    try:
+        return subprocess.run([sys.executable, "-m", module, *args], timeout=limit).returncode == 0
+    except subprocess.TimeoutExpired:
+        log.error("%s %s stopped after %d minutes", module, " ".join(args), limit // 60)
+        return False
 
 
 def due(market: str) -> bool:
@@ -27,13 +39,12 @@ def due(market: str) -> bool:
 
 
 def scan(market: str) -> bool:
-    """Its own process, so the memory a scan needs is returned when it ends."""
     log.info("scanning %s", market)
-    ok = subprocess.run([sys.executable, "-m", "app.screener.job", market]).returncode == 0
+    ok = step("app.screener.job", market, limit=SCAN_LIMIT)
     if ok:
-        subprocess.run([sys.executable, "-m", "app.alerts", market])
+        step("app.alerts", market, limit=AFTER_LIMIT)
         if market == "IN":
-            subprocess.run([sys.executable, "-m", "app.algo.api"])  # keep today's paper-trading result
+            step("app.algo.api", limit=AFTER_LIMIT)  # keep today's paper-trading result
     return ok
 
 
