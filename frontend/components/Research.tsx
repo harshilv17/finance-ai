@@ -75,7 +75,7 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
     setError(null);
     setRunning(true);
     try {
-      await streamNdjson<Event>(`/api/research/${encodeURIComponent(symbol)}`, apply);
+      await streamNdjson<Event>(`/api/research/${encodeURIComponent(symbol)}`, ["report", "error"], apply);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -120,7 +120,7 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
         </ol>
       )}
 
-      {error && <div className="text-danger text-sm">{error}</div>}
+      {error && <div role="alert" className="text-danger text-sm">{error}</div>}
       {report && <Report text={report} />}
     </div>
   );
