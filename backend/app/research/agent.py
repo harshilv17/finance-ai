@@ -13,14 +13,17 @@ from __future__ import annotations
 import asyncio
 import inspect
 import json
+import logging
 import os
 from typing import AsyncIterator
 
-from groq import AsyncGroq, AuthenticationError
+from groq import APIError, AsyncGroq, RateLimitError
 
 from app.research.tools import SCHEMAS, TOOLS
 
 NO_AI = "The AI writer is not switched on for this site yet."  # GROQ_API_KEY is not set
+AI_LIMITS = {"timeout": 45, "max_retries": 1}  # seconds per attempt, for the Groq client
+TOOL_LIMIT = 25  # seconds for one data source; the report is written without a source that is slower
 MAX_STEPS = 8  # ponytail: hard cap on model round-trips; raise if reports come back thin
 
 SYSTEM = """You are a fundamental equity research analyst for listed companies in India (NSE, BSE) and the US.
@@ -43,14 +46,23 @@ missing, say so. No buy/sell/target-price calls. Under 450 words. End with "Not 
 """
 
 
+def ai_failed(e: APIError) -> dict:
+    """The event a visitor sees. The real reason goes to the log only."""
+    logging.getLogger("research").warning("groq: %s: %s", type(e).__name__, e)
+    return {"type": "error", "message": "The AI service is busy. Wait a minute, then try again." if isinstance(e, RateLimitError)
+            else "The AI service did not answer. Try again in a minute."}
+
+
 async def _call(name: str, args: dict) -> dict:
     fn = TOOLS.get(name)
     if not fn:
         return {"error": f"unknown tool {name}"}
     try:
-        if inspect.iscoroutinefunction(fn):
-            return await fn(**args)
-        return await asyncio.to_thread(fn, **args)  # yfinance is blocking
+        # yfinance is blocking, so it gets a thread
+        work = fn(**args) if inspect.iscoroutinefunction(fn) else asyncio.to_thread(fn, **args)
+        return await asyncio.wait_for(work, TOOL_LIMIT)
+    except TimeoutError:
+        return {"error": "this source took too long; carry on without it"}
     except TypeError as e:
         return {"error": f"bad arguments: {e}"}
     except Exception as e:
@@ -62,7 +74,7 @@ async def research(symbol: str) -> AsyncIterator[dict]:
     if not key:
         yield {"type": "error", "message": NO_AI}
         return
-    client = AsyncGroq(api_key=key)
+    client = AsyncGroq(api_key=key, **AI_LIMITS)
     model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM},
@@ -76,8 +88,8 @@ async def research(symbol: str) -> AsyncIterator[dict]:
                 model=model, messages=messages, temperature=0.2, max_tokens=1800,
                 tools=SCHEMAS, tool_choice="none" if last else "auto",
             )
-        except AuthenticationError:
-            yield {"type": "error", "message": "The AI service is unavailable right now. Try again later."}
+        except APIError as e:
+            yield ai_failed(e)
             return
         msg = resp.choices[0].message
         if not msg.tool_calls:
