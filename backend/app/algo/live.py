@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 
 import pandas as pd
 
+from app import ops
 from app.algo import feed, state
 from app.algo.strategy import BAR, Config, charges, signals, size
 from app.screener.markets import MARKETS
@@ -303,5 +304,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    ops.setup_logs()
     main()

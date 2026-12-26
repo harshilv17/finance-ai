@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 import pandas as pd
 import yfinance as yf
 
+from app import ops
 from app.screener import engine, holdings, store
 from app.screener.markets import MARKETS, Market, market_of, yahoo
 
@@ -267,7 +268,6 @@ def run(market: str = "IN") -> dict:
 if __name__ == "__main__":
     import sys
 
-    logging.basicConfig(level=logging.INFO)
-    logging.getLogger("httpx").setLevel(logging.WARNING)
+    ops.setup_logs()
     logging.getLogger("yfinance").setLevel(logging.CRITICAL)  # one line per delisted ticker otherwise
     print({k: v for k, v in run(*sys.argv[1:2]).items() if k not in ("indices", "sectorFlow")})
