@@ -3,7 +3,11 @@
 #   docker compose up -d --build
 name: finance-ai
 
+x-logs: &logs # without a limit, logs fill the disk one day and the database stops
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "10" } }
+
 x-app: &app
+  <<: *logs
   build: ../backend
   env_file: .env
   environment:
@@ -17,6 +21,7 @@ x-app: &app
 
 services:
   db:
+    <<: *logs
     image: postgres:17
     environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: finance_ai }
     volumes: ["db:/var/lib/postgresql/data"]
@@ -24,6 +29,7 @@ services:
     shm_size: 256mb
     restart: unless-stopped
   redis:
+    <<: *logs
     image: redis:7
     command: redis-server --save ""
     restart: unless-stopped
@@ -34,6 +40,7 @@ services:
     <<: *app
     command: python -m app.scheduler
   caddy:
+    <<: *logs
     image: caddy:2
     environment: { API_HOST: "${API_HOST}" }
     ports: ["80:80", "443:443"]
