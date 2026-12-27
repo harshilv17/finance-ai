@@ -161,11 +161,11 @@ async def ideas_stream(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") 
 
 
 @app.get("/api/ideas/shortlist")
-def ideas_shortlist(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> dict:
+def ideas_shortlist(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> Response:
     snap = scr_store.latest_snapshot(market)
     if not snap:
         raise HTTPException(status_code=404, detail="No snapshot yet")
-    return candidates(snap, n)
+    return _once(market, "shortlist", n, build=lambda: candidates(snap, n))
 
 
 # ---------- screener (nightly scan of each market; see app/screener) ----------
@@ -254,29 +254,41 @@ def scanner_stock(symbol: str) -> dict:
     return row
 
 
+def _once(market: str, *what, build) -> Response:
+    return Response(scr_store.per_scan(market, what, build), media_type="application/json", headers={"Content-Encoding": "gzip"})
+
+
 @app.get("/api/scanner/chart/{symbol}")
-def scanner_chart(symbol: str, bars: int = Query(260, ge=20, le=1500),
-                  tf: str = Query("D", pattern="^[DW]$")) -> dict:
-    df = scr_store.load_candles(_base(symbol))
+def scanner_chart(symbol: str, bars: int = Query(260, ge=20, le=1500), tf: str = Query("D", pattern="^[DW]$")) -> Response:
+    sym = _base(symbol)
+    return _once(market_of(sym), "chart", sym, bars, tf, build=lambda: _chart(sym, bars, tf))
+
+
+def _chart(symbol: str, bars: int, tf: str) -> dict:
+    df = scr_store.load_candles(symbol)
     if df.empty:
-        raise HTTPException(status_code=404, detail=f"No candles for {_base(symbol)}")
+        raise HTTPException(status_code=404, detail=f"No candles for {symbol}")
     df = df.set_index("d").drop(columns="symbol")
     d = scr_engine.indicators(scr_engine.resample(df, "W-FRI") if tf == "W" else df).iloc[-bars:]
     cols = ["open", "high", "low", "close", "volume", "ema10", "ema20", "ema50", "ema200", "rsi", "rsiMa", "volAvg"]
     out = d[cols].round(2).astype(object).where(d[cols].notna(), None)
-    return {"symbol": _base(symbol), "dates": [x.date().isoformat() for x in d.index],
+    return {"symbol": symbol, "dates": [x.date().isoformat() for x in d.index],
             **{c: out[c].tolist() for c in cols}}
 
 
 @app.get("/api/scanner/closes")
-def scanner_closes(on: date, market: MarketId = "IN") -> dict:
+def scanner_closes(on: date, market: MarketId = "IN") -> Response:
     """Every stock's close on a past date, for the "gain since" column."""
-    return {"date": on.isoformat(), "closes": scr_store.closes_on(on, market)}
+    return _once(market, "closes", on, build=lambda: {"date": on.isoformat(), "closes": scr_store.closes_on(on, market)})
 
 
 @app.get("/api/scanner/indices")
-def scanner_indices(days: int = Query(365, ge=30, le=1825), market: MarketId = "IN") -> dict:
+def scanner_indices(days: int = Query(365, ge=30, le=1825), market: MarketId = "IN") -> Response:
     """Daily closes per index, one shared date axis, for the comparison chart."""
+    return _once(market, "indices", days, build=lambda: _indices(days, market))
+
+
+def _indices(days: int, market: str) -> dict:
     names = {sym: name for sym, name in MARKETS[market].indices.values()}
     df = scr_store.closes_since(list(names), date.today() - timedelta(days=days))
     wide = df.pivot(index="d", columns="symbol", values="close").ffill().round(2)
@@ -286,5 +298,5 @@ def scanner_indices(days: int = Query(365, ge=30, le=1825), market: MarketId = "
 
 
 @app.get("/api/scanner/breadth")
-def scanner_breadth(limit: int = Query(260, ge=1, le=2000), market: MarketId = "IN") -> dict:
-    return {"items": scr_store.breadth_history(limit, market)}
+def scanner_breadth(limit: int = Query(260, ge=1, le=2000), market: MarketId = "IN") -> Response:
+    return _once(market, "breadth", limit, build=lambda: {"items": scr_store.breadth_history(limit, market)})

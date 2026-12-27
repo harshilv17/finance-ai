@@ -9,7 +9,8 @@ import logging
 import os
 import threading
 import time
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
+from collections.abc import Callable
 from datetime import date, datetime
 
 import pandas as pd
@@ -297,6 +298,37 @@ def latest_wire(market: str, first: bool = False) -> tuple[int, bytes] | None:
     """(snapshot id, gzipped JSON), compressed once per scan rather than per visitor. `first`: only the strongest stocks."""
     hit = _latest(market)
     return hit and (hit["id"], hit["first" if first else "wire"])
+
+
+ANSWERS_MAX = 64 * 2**20  # bytes
+_answers: OrderedDict[tuple, bytes] = OrderedDict()  # least recently used first
+_answers_lock = threading.Lock()
+_working: dict[tuple, threading.Lock] = {}
+
+
+def per_scan(market: str, what: tuple, build: Callable[[], dict]) -> bytes:
+    """Gzipped JSON of build(), worked out once per scan however many people ask, also when they ask at the same
+    moment. Only for answers that depend on nothing but `what` and the scan."""
+    hit = _latest(market)
+    key = (market, hit["id"] if hit else 0, *what)
+    with _answers_lock:
+        if key in _answers:
+            _answers.move_to_end(key)
+            return _answers[key]
+        lock = _working.setdefault(key, threading.Lock())
+    try:
+        with lock:
+            if (done := _answers.get(key)) is not None:
+                return done
+            out = gzip.compress(json.dumps(build(), separators=(",", ":")).encode(), 6)
+            with _answers_lock:
+                _answers[key] = out
+                while sum(map(len, _answers.values())) > ANSWERS_MAX:
+                    _answers.popitem(last=False)
+            return out
+    finally:
+        with _answers_lock:
+            _working.pop(key, None)
 
 
 def keep_warm(markets) -> None:

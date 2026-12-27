@@ -23,6 +23,7 @@ def database(monkeypatch):
     monkeypatch.setattr(store, "DB_URL", psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=name))
     monkeypatch.setattr(store, "_cache", {})  # nothing remembered from another test's database
     monkeypatch.setattr(store, "_failed", {})
+    store._answers.clear()
     yield store
     admin.execute(f"drop database {name} with (force)")
     admin.close()
