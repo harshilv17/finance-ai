@@ -368,7 +368,7 @@ def breadth_history(limit: int, market: str = "IN") -> list[dict]:
 
 # ---------- a visitor's lists, notes and setups, shared between their devices ----------
 
-MAX_SYNC_ROWS = 2000  # the site is public: a ceiling on what strangers can make it store
+MAX_SYNC_ROWS = 20_000  # the site is public: a ceiling on what strangers can make it store. At most 6 GB
 
 
 def get_sync(key: str) -> dict | None:
