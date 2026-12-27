@@ -21,7 +21,8 @@ def database(monkeypatch):
     name = f"fa_test_{uuid.uuid4().hex[:12]}"
     admin.execute(f"create database {name}")
     monkeypatch.setattr(store, "DB_URL", psycopg.conninfo.make_conninfo(ADMIN_URL, dbname=name))
-    monkeypatch.setattr(store, "_cache", {})
+    monkeypatch.setattr(store, "_cache", {})  # nothing remembered from another test's database
+    monkeypatch.setattr(store, "_failed", {})
     yield store
     admin.execute(f"drop database {name} with (force)")
     admin.close()
