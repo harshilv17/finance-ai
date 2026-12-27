@@ -187,6 +187,7 @@ def run(market: str = "IN") -> dict:
     t0 = time.monotonic()
 
     def status(**kw):
+        store.keep_lock()
         store.set_status(startedAt=started, market=market, **kw)
 
     store.R.delete(store.K_STATUS)

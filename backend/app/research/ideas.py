@@ -18,9 +18,9 @@ import json
 import os
 from typing import AsyncIterator
 
-from groq import AsyncGroq, AuthenticationError
+from groq import APIError, AsyncGroq
 
-from app.research.agent import NO_AI
+from app.research.agent import AI_LIMITS, NO_AI, TOOL_LIMIT, ai_failed
 from app.research.tools import get_company_profile, get_market_breadth, get_news
 from app.screener import store
 
@@ -61,8 +61,8 @@ def shortlist(rows: list[dict], n: int = 8) -> list[dict]:
 
 async def _enrich(r: dict) -> tuple[str, dict, bool]:
     sym = r["symbol"]
-    prof, news = await asyncio.gather(asyncio.to_thread(get_company_profile, sym), get_news(sym),
-                                      return_exceptions=True)
+    prof, news = await asyncio.gather(asyncio.wait_for(asyncio.to_thread(get_company_profile, sym), TOOL_LIMIT),
+                                      get_news(sym), return_exceptions=True)
     ok = isinstance(prof, dict) and "error" not in prof
     if ok:
         prof = {**prof, "business": prof.get("business", "")[:300]}
@@ -99,15 +99,15 @@ async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
         yield {"type": "result", "symbol": sym, "ok": ok}
 
     try:
-        resp = await AsyncGroq(api_key=key).chat.completions.create(
+        resp = await AsyncGroq(api_key=key, **AI_LIMITS).chat.completions.create(
             model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"), temperature=0.2, max_tokens=1500,
             response_format={"type": "json_object"},
             messages=[{"role": "system", "content": SYSTEM},
                       {"role": "user", "content": json.dumps(
                           {"breadth": get_market_breadth(".US" if market == "US" else ""), "shortlist": data}, default=str)}],
         )
-    except AuthenticationError:
-        yield {"type": "error", "message": "The AI service is unavailable right now. Try again later."}
+    except APIError as e:
+        yield ai_failed(e)
         return
     try:
         out = json.loads(resp.choices[0].message.content or "")

@@ -8,9 +8,11 @@ import os
 from datetime import date, timedelta
 from typing import Literal
 
+import psycopg
+import redis
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from app import alerts
 from app.algo.api import router as algo_router
@@ -35,6 +37,17 @@ app.add_middleware(
 
 
 app.include_router(algo_router)
+
+scr_store.QUERY_LIMIT_MS = 10_000  # in this process a visitor is waiting
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(redis.ConnectionError)
+@app.exception_handler(redis.TimeoutError)
+def _storage_down(request: Request, exc: Exception) -> JSONResponse:
+    """Down, restarting, or a query over its limit. "Try again" is true for all three."""
+    logging.getLogger("api").error("storage unavailable: %s", exc, exc_info=exc)
+    return JSONResponse({"detail": "Our data store is not answering. Try again in a minute."}, 503, {"Retry-After": "30"})
 
 
 @app.on_event("startup")
@@ -117,8 +130,9 @@ def _ndjson(events) -> StreamingResponse:
         try:
             async for event in events:
                 yield json.dumps(event) + "\n"
-        except Exception as e:
-            yield json.dumps({"type": "error", "message": str(e)}) + "\n"
+        except Exception:
+            logging.getLogger("research").exception("stream failed")
+            yield json.dumps({"type": "error", "message": "Something went wrong on our side. Try again in a minute."}) + "\n"
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
 
@@ -152,10 +166,7 @@ def _base(symbol: str) -> str:
 
 def _snapshot_row(symbol: str) -> dict | None:
     sym = _base(symbol)
-    try:
-        snap = scr_store.latest_snapshot(market_of(sym))
-    except Exception:  # screener storage down must not break the stock page
-        return None
+    snap = scr_store.latest_snapshot(market_of(sym))
     return next((r for r in snap["rows"] if r["symbol"] == sym), None) if snap else None
 
 
