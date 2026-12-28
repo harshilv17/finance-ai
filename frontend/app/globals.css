@@ -6,14 +6,14 @@
    checked for colour-blind separation on each theme's panel colour. */
 :root {
   color-scheme: dark;
-  --bg: 18 18 18;
-  --panel: 27 27 26;
-  --border: 44 43 41;
-  --paper: 236 233 227;
-  --muted: 143 139 132;
-  --brand: 240 167 58;
-  --accent: 63 191 138;
-  --danger: 226 97 79;
+  --bg: 20 19 38;
+  --panel: 29 28 52;
+  --border: 50 48 80;
+  --paper: 238 236 244;
+  --muted: 156 152 180;
+  --brand: 245 179 53;
+  --accent: 104 203 146;
+  --danger: 242 138 116;
   --c1: 57 135 229;
   --c2: 217 89 38;
   --c3: 25 158 112;
@@ -21,11 +21,11 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: 247 245 240;
+  --bg: 244 243 249;
   --panel: 255 255 255;
-  --border: 222 217 207;
-  --paper: 28 27 25;
-  --muted: 104 99 91;
+  --border: 216 213 228;
+  --paper: 23 22 43;
+  --muted: 98 94 122;
   --brand: 155 90 0;
   --accent: 14 116 78;
   --danger: 184 54 38;
@@ -34,6 +34,23 @@
   --c3: 27 175 122;
   --c4: 237 161 0;
 }
+
+/* Tonight. The list you are reading colours the whole page, menu included: marigold for breakouts, leaf for new
+   uptrends, clay for lost ones, dusk blue for your own stocks. Ink stays ink, and the same in both themes. */
+:root:has([data-mood]) {
+  color-scheme: light;
+  --paper: 23 22 43;
+  --brand: 23 22 43;
+}
+:root:has([data-mood="out"]) { --bg: 245 179 53; --panel: 254 219 142; --border: 208 145 28; --muted: 78 58 30; }
+:root:has([data-mood="up"]) { --bg: 134 201 158; --panel: 188 230 201; --border: 92 164 119; --muted: 32 68 54; }
+:root:has([data-mood="down"]) { --bg: 233 157 136; --panel: 248 203 189; --border: 199 118 96; --muted: 88 40 34; }
+:root:has([data-mood="mine"]) { --bg: 164 177 238; --panel: 205 213 250; --border: 122 136 206; --muted: 46 50 98; }
+body:has([data-mood]), body:has([data-mood]) nav { transition: background-color 450ms ease; }
+
+/* A drawing appears from left to right, the way it happened. */
+.reveal { animation: reveal 800ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+@keyframes reveal { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
 
 html,
 body {
