@@ -36,7 +36,7 @@ NOT_LISTED = {
     "nr4", "rs5", "rs20", "rs50", "rs5Rank", "rs20Rank", "rs50Rank", "ema150", "baseLow", "baseHigh", "avgVolume20", "candleCount",
     "aboveEma10", "aboveEma20", "aboveEma50", "aboveEma200", "emaAligned", "wEmaAligned", "emaConverge", "fractalHigh", "darvasTop",
     "darvasBottom", "breakoutDate", "breakoutGain", "monthlyPivots", "monthlyZone", "dailyPivots", "weeklyPivots", "stage2Rules",
-    "accumulationDetails", "prevRules",
+    "accumulationDetails", "prevRules", "shape",
 }
 
 SCHEMA = """

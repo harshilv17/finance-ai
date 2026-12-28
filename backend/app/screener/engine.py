@@ -233,6 +233,17 @@ def one_day_back(d: pd.DataFrame, w: pd.DataFrame) -> tuple[pd.DataFrame, pd.Dat
     return prior, w
 
 
+def shape(close: pd.Series, sessions: int = 90, points: int = 30) -> str:
+    """The last sessions as a tiny drawing: one character a point, "0" (lowest) to "X" (highest). 5,000 of these are
+    smaller than one photo."""
+    c = close.iloc[-sessions:].to_numpy()
+    if len(c) < 2:
+        return ""
+    c = c[np.unique(np.linspace(0, len(c) - 1, min(points, len(c))).round().astype(int))]
+    span = c.max() - c.min()
+    return "".join(chr(48 + int(round(x))) for x in ((c - c.min()) / span * 40 if span else np.full(len(c), 20)))
+
+
 def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 1e7) -> dict:
     """d/w: indicators() on daily/weekly bars. m: monthly bars. Latest-bar fields only."""
     c, h, l, o, v = d.close, d.high, d.low, d.open, d.volume
@@ -288,7 +299,7 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 
 
     return {
         "candleDate": d.index[-1].date().isoformat(),
-        "candleCount": len(d),
+        "candleCount": len(d), "shape": shape(c),
         "currentClose": _f(close),
         "chg1d": _f(_pct(close, c.iloc[-2])),
         "chg1w": _f(_pct(close, c.iloc[-6])) if len(d) > 6 else None,
