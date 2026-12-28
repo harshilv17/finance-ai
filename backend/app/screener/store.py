@@ -9,6 +9,8 @@ import logging
 import os
 import threading
 import time
+from collections import OrderedDict, defaultdict
+from collections.abc import Callable
 from datetime import date, datetime
 
 import pandas as pd
@@ -24,6 +26,8 @@ QUERY_LIMIT_MS = 0  # longest one query may run. 0 = no limit, which the nightly
 K_STATUS, K_LOCK = "screener:status", "screener:lock"
 CACHE_TTL = 60  # seconds between checks for a newer snapshot
 _cache: dict[str, dict] = {}  # market -> the parsed latest snapshot and its compressed wire forms
+_loading: dict[str, threading.Lock] = defaultdict(threading.Lock)  # market -> held while someone rebuilds the above
+_failed: dict[str, float] = {}  # market -> when the last rebuild failed
 
 FIRST_ROWS = 100  # what the table shows before anyone scrolls
 LIQUID = 5  # crore rupees or million dollars traded in the day. The screener opens with this filter on
@@ -244,8 +248,19 @@ def _latest(market: str) -> dict | None:
     hit = _cache.get(market)
     if hit and time.monotonic() - hit["checked"] < CACHE_TTL:
         return hit
+    # One rebuild at a time. With a copy in memory nobody waits for it; without one, everybody waits for the same one.
+    if not _loading[market].acquire(blocking=hit is None):
+        return hit
     try:
-        return _refresh(market)
+        if _cache.get(market) is not hit:
+            return _cache[market]
+        if not hit and time.monotonic() - _failed.get(market, float("-inf")) < 3:
+            raise psycopg.OperationalError("the database did not answer a moment ago")  # do not queue up for it one by one
+        try:
+            return _refresh(market)
+        except psycopg.OperationalError:
+            _failed[market] = time.monotonic()
+            raise
     except psycopg.OperationalError:
         if not hit:
             raise
@@ -253,6 +268,8 @@ def _latest(market: str) -> dict | None:
         logging.getLogger("screener").warning("database unavailable; serving the scan in memory", exc_info=True)
         hit["checked"] = time.monotonic()
         return hit
+    finally:
+        _loading[market].release()
 
 
 def _refresh(market: str) -> dict | None:
@@ -283,6 +300,37 @@ def latest_wire(market: str, first: bool = False) -> tuple[int, bytes] | None:
     return hit and (hit["id"], hit["first" if first else "wire"])
 
 
+ANSWERS_MAX = 64 * 2**20  # bytes
+_answers: OrderedDict[tuple, bytes] = OrderedDict()  # least recently used first
+_answers_lock = threading.Lock()
+_working: dict[tuple, threading.Lock] = {}
+
+
+def per_scan(market: str, what: tuple, build: Callable[[], dict]) -> bytes:
+    """Gzipped JSON of build(), worked out once per scan however many people ask, also when they ask at the same
+    moment. Only for answers that depend on nothing but `what` and the scan."""
+    hit = _latest(market)
+    key = (market, hit["id"] if hit else 0, *what)
+    with _answers_lock:
+        if key in _answers:
+            _answers.move_to_end(key)
+            return _answers[key]
+        lock = _working.setdefault(key, threading.Lock())
+    try:
+        with lock:
+            if (done := _answers.get(key)) is not None:
+                return done
+            out = gzip.compress(json.dumps(build(), separators=(",", ":")).encode(), 6)
+            with _answers_lock:
+                _answers[key] = out
+                while sum(map(len, _answers.values())) > ANSWERS_MAX:
+                    _answers.popitem(last=False)
+            return out
+    finally:
+        with _answers_lock:
+            _working.pop(key, None)
+
+
 def keep_warm(markets) -> None:
     """Look for a new scan in the background, more often than CACHE_TTL, so no visitor waits for the rebuild. Updates
     the tables first: new code on an old database would otherwise fail on every request until the next scan."""
@@ -297,7 +345,8 @@ def keep_warm(markets) -> None:
                 logging.getLogger("screener").warning("could not update the tables", exc_info=True)
             for m in markets:
                 try:
-                    _refresh(m)
+                    with _loading[m]:
+                        _refresh(m)
                 except Exception:  # database restarting; the next round tries again
                     logging.getLogger("screener").warning("snapshot refresh failed", exc_info=True)
             time.sleep(CACHE_TTL / 2)
@@ -319,7 +368,7 @@ def breadth_history(limit: int, market: str = "IN") -> list[dict]:
 
 # ---------- a visitor's lists, notes and setups, shared between their devices ----------
 
-MAX_SYNC_ROWS = 2000  # the site is public: a ceiling on what strangers can make it store
+MAX_SYNC_ROWS = 20_000  # the site is public: a ceiling on what strangers can make it store. At most 6 GB
 
 
 def get_sync(key: str) -> dict | None:
