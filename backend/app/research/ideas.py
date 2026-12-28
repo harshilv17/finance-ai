@@ -20,7 +20,7 @@ from typing import AsyncIterator
 
 from groq import APIError, AsyncGroq
 
-from app.research.agent import AI_LIMITS, NO_AI, TOOL_LIMIT, ai_failed
+from app.research.agent import AI_LIMITS, BUSY, NO_AI, TOOL_LIMIT, Rest, ai_failed
 from app.research.tools import get_company_profile, get_market_breadth, get_news
 from app.screener import store
 
@@ -84,7 +84,10 @@ async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
     if not key:
         yield {"type": "error", "message": NO_AI}
         return
-    snap = store.latest_snapshot(market)
+    if Rest.now():
+        yield {"type": "error", "message": BUSY}
+        return
+    snap = await asyncio.to_thread(store.latest_snapshot, market)
     if not snap:
         yield {"type": "error", "message": "No screener snapshot yet. Run a scan first."}
         return
@@ -98,17 +101,19 @@ async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
         data[sym] = d
         yield {"type": "result", "symbol": sym, "ok": ok}
 
+    breadth = await asyncio.to_thread(get_market_breadth, ".US" if market == "US" else "")
     try:
         resp = await AsyncGroq(api_key=key, **AI_LIMITS).chat.completions.create(
             model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"), temperature=0.2, max_tokens=1500,
             response_format={"type": "json_object"},
             messages=[{"role": "system", "content": SYSTEM},
                       {"role": "user", "content": json.dumps(
-                          {"breadth": get_market_breadth(".US" if market == "US" else ""), "shortlist": data}, default=str)}],
+                          {"breadth": breadth, "shortlist": data}, default=str)}],
         )
     except APIError as e:
         yield ai_failed(e)
         return
+    Rest.note(ok=True)
     try:
         out = json.loads(resp.choices[0].message.content or "")
         picks = [p for p in out.get("picks", []) if p.get("symbol") in data]  # no invented tickers
