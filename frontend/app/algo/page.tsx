@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import PageHead from "@/components/PageHead";
 import { Segment, field } from "@/components/screener/ui";
 import { algo, pass, type AlgoState, type Backtest, type Config, type LiveTrade, type Paper, type Stats, type Trade } from "@/lib/algo";
 import { parseTickers } from "@/lib/lists";
@@ -10,7 +11,7 @@ const rs = (v: number | null | undefined) => (v == null ? "—" : `${v < 0 ? "�
 const tone = (v: number | null | undefined) => (!v ? "" : v > 0 ? "text-accent" : "text-danger");
 const at = (iso: string) => (iso ? new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "—");
 const card = "bg-panel border border-border rounded p-5";
-const primary = "bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50";
+const primary = "bg-paper text-bg font-semibold px-5 h-11 rounded-full disabled:opacity-50";
 const NAMES = { orb: "Opening range", vwap: "VWAP reclaim", prevday: "Previous-day breakout" } as const;
 
 export default function AlgoPage() {
@@ -36,14 +37,12 @@ export default function AlgoPage() {
   }, [load]);
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-8 space-y-5">
-      <header className="space-y-1">
-        <h1 className="font-display text-3xl font-bold tracking-tight">Algo trading</h1>
-        <p className="text-sm text-muted max-w-3xl">
-          Intraday strategies on NSE stocks: test on past prices, run on paper, then trade live through Zerodha. SEBI found 71% of
-          individual intraday traders lost money in 2022-23, so let a strategy earn its way from one step to the next.
-        </p>
-      </header>
+    <main>
+      <PageHead title="Test it before you trust it." wide="max-w-6xl">
+        Intraday strategies on NSE stocks: test on past prices, run on paper, then trade live through Zerodha. SEBI found 71% of
+        individual intraday traders lost money in 2022-23, so let a strategy earn its way from one step to the next.
+      </PageHead>
+      <div className="mx-auto max-w-6xl space-y-5 px-5 pb-16 pt-6">
       {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       {locked && (
         <>
@@ -65,6 +64,7 @@ export default function AlgoPage() {
           {tab === "live" && <Live s={s} reload={load} />}
         </>
       )}
+      </div>
     </main>
   );
 }

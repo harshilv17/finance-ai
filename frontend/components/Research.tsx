@@ -95,7 +95,7 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
         <button
           onClick={run}
           disabled={running}
-          className="ml-auto shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
+          className="ml-auto shrink-0 whitespace-nowrap bg-paper text-bg font-semibold px-4 py-2 rounded-full text-sm hover:opacity-85 transition-opacity disabled:opacity-50"
         >
           {running ? "Researching…" : report ? "Run again" : "Write report"}
         </button>

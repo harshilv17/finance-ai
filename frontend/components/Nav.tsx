@@ -29,7 +29,9 @@ export default function Nav() {
   useEffect(() => {
     let last = window.scrollY;
     const onScroll = () => {
-      setHidden(window.scrollY > 120 && window.scrollY > last);
+      const hide = window.scrollY > 120 && window.scrollY > last;
+      setHidden(hide);
+      document.documentElement.style.setProperty("--nav", hide ? "0px" : "4rem"); // what sticks to the top sits under the menu
       last = window.scrollY;
     };
     // ⌘K or Ctrl K anywhere, and / when nobody is typing.
@@ -76,14 +78,14 @@ export default function Nav() {
             <span className="hidden md:inline">Find a stock</span>
             <kbd className="hidden lg:inline font-sans text-xs border border-border rounded px-1.5">/</kbd>
           </button>
-          {path !== "/" && <button
+          <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}
             title={`Use ${theme === "dark" ? "light" : "dark"} theme`}
             className="shrink-0 w-10 h-10 rounded-full border border-border text-muted hover:text-paper hover:border-brand transition-colors sm:-ml-7"
           >
             {theme === "dark" ? "☀" : "☾"}
-          </button>}
+          </button>
         </div>
       </nav>
 
