@@ -12,10 +12,13 @@ const config: Config = {
         border: "rgb(var(--border) / <alpha-value>)",
         paper: "rgb(var(--paper) / <alpha-value>)",
         muted: "rgb(var(--muted) / <alpha-value>)",
+        ask: "rgb(var(--ask) / <alpha-value>)", // the band a question sits on
+        "ask-line": "rgb(var(--ask-line) / <alpha-value>)",
         brand: "rgb(var(--brand) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)", // up moves
         danger: "rgb(var(--danger) / <alpha-value>)", // down moves
       },
+      borderRadius: { DEFAULT: "0.75rem" }, // cards, fields and chips share one soft corner
       fontFamily: {
         display: ["var(--font-display)", "sans-serif"],
         sans: ["var(--font-body)", "sans-serif"],
