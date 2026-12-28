@@ -97,7 +97,7 @@ function Sync() {
         ) : (
           <>
             <button className="text-brand" onClick={() => run(async () => { const c = newCode(); syncCode(c); try { await push(); } catch (e) { syncCode(null); throw e; } setCode(c); return ""; })}>Create a sync code</button>
-            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(async () => { syncCode(typed.trim()); if (!(await pull().catch(() => false))) { syncCode(null); throw new Error("No lists found for that code"); } setCode(typed.trim()); return "Lists loaded"; }); }}>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run(async () => { syncCode(typed.trim()); if (!(await pull().catch((e) => { syncCode(null); throw e; }))) { syncCode(null); throw new Error("No lists found for that code"); } setCode(typed.trim()); return "Lists loaded"; }); }}>
               <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="or paste a code" aria-label="Sync code" className={`${field} flex-1 min-w-0 text-paper`} />
               <button disabled={typed.trim().length < 20} className="disabled:opacity-40 hover:text-brand">Load</button>
             </form>

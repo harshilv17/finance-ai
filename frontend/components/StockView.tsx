@@ -8,6 +8,7 @@ import { Segment, field } from "@/components/screener/ui";
 import Technicals from "@/components/Technicals";
 import { LIST_IDS, NO_LISTS, remember, useStored, type Lists } from "@/lib/lists";
 import { MARKETS, marketOf, price, ticker } from "@/lib/market";
+import type { NetError } from "@/lib/net";
 import { fetchTechnicals, type FullRow } from "@/lib/screener";
 
 const chg = (v: number | null, label: string) =>
@@ -24,14 +25,16 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
   const [emas, setEmas] = useState<ChartEma[]>([20, 50, 200]);
   const [lists, setLists] = useStored<Lists>("fa:lists", NO_LISTS);
   const [notes, setNotes] = useStored<Record<string, string>>("fa:notes", {});
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<NetError | null>(null);
+  const [tries, setTries] = useState(0);
   const [auto, setAuto] = useState(false);
   useEffect(() => remember(symbol), [symbol]);
   useEffect(() => setAuto(new URLSearchParams(window.location.search).has("research")), []);
 
   useEffect(() => {
-    if (!initial) fetchTechnicals(symbol).then(setRow).catch((e) => setErr(String(e.message ?? e)));
-  }, [symbol, initial]);
+    setErr(null);
+    if (!initial) fetchTechnicals(symbol).then(setRow).catch(setErr);
+  }, [symbol, initial, tries]);
 
   const toggleList = (id: (typeof LIST_IDS)[number]) => {
     const items = { ...lists[id].items };
@@ -81,8 +84,9 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
       )}
 
       {err && (
-        <div className="bg-panel border border-border rounded p-3 text-sm text-muted">
-          {symbol} is not in tonight&apos;s scan. The research agent still works for any listed symbol. US tickers end in .US, like AAPL.US.
+        <div role="alert" className="bg-panel border border-border rounded p-3 text-sm text-muted">
+          {err.status === 404 ? <>{symbol} is not in tonight&apos;s scan. The research agent still works for any listed symbol. US tickers end in .US, like AAPL.US.</>
+            : <>{err.message} <button onClick={() => setTries(tries + 1)} className="text-brand hover:underline">Try again</button></>}
         </div>
       )}
 

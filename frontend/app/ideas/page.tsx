@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Segment } from "@/components/screener/ui";
 import { useStored } from "@/lib/lists";
 import { num, ticker, type MarketId } from "@/lib/market";
+import { getJson } from "@/lib/net";
 import { streamNdjson } from "@/lib/screener";
 
 type Candidate = {
@@ -47,9 +48,8 @@ export default function IdeasPage() {
     setIdeas(null);
     setError(null);
     setFailed(false);
-    fetch(`/api/ideas/shortlist?market=${market}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((d: { scanDate: string; items: Candidate[] }) => { if (wanted.current === market) { setCands(d.items); setScanDate(d.scanDate); } })
+    getJson<{ scanDate: string; items: Candidate[] }>(`/api/ideas/shortlist?market=${market}`)
+      .then((d) => { if (wanted.current === market) { setCands(d.items); setScanDate(d.scanDate); } })
       .catch(() => wanted.current === market && setFailed(true));
   }, [market, tries]);
 
@@ -68,7 +68,7 @@ export default function IdeasPage() {
     setError(null);
     setRunning(true);
     try {
-      await streamNdjson<Event>(`/api/ideas?market=${market}`, apply);
+      await streamNdjson<Event>(`/api/ideas?market=${market}`, ["ideas", "error"], apply);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

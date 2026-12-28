@@ -130,3 +130,7 @@ textarea:focus-visible {
     animation-delay: 0ms !important;
   }
 }
+
+/* Appears only when a wait has become long. */
+.late { visibility: hidden; animation: late 1ms 5s forwards !important; }
+@keyframes late { to { visibility: visible; } }
