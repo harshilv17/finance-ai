@@ -1,23 +1,13 @@
-"use client";
+import type { Metadata } from "next";
+import { preload } from "react-dom";
+import Tonight from "@/components/tonight/Tonight";
 
-import Hero from "@/components/landing/Hero";
-import Funnel from "@/components/landing/Funnel";
-import Movers from "@/components/landing/Movers";
-import Agent from "@/components/landing/Agent";
-import Breadth from "@/components/landing/Breadth";
-import Closing from "@/components/landing/Closing";
-import { useSummary } from "@/components/landing/data";
+export const metadata: Metadata = {
+  title: { absolute: "What changed in the market tonight · Finance AI" },
+  description: "After each close: the stocks that broke out, the ones that started or lost an uptrend, and the rule behind each. India and the US, in two minutes.",
+};
 
 export default function Home() {
-  const { data, missing } = useSummary();
-  return (
-    <main>
-      <Hero data={data} missing={missing} />
-      <Funnel data={data} />
-      {data && <Movers stocks={data.stocks} />}
-      <Agent />
-      <Breadth point={data?.breadth ?? null} />
-      <Closing />
-    </main>
-  );
+  preload("/api/tonight?market=IN", { as: "fetch", crossOrigin: "anonymous" });
+  return <Tonight />;
 }

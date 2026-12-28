@@ -10,15 +10,16 @@ import { ticker } from "@/lib/market";
 import { setTheme, useTheme } from "@/lib/theme";
 
 const LINKS = [
+  ["/", "Tonight", "M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"],
   ["/screener", "Screener", "M3 5h18M6 12h12M10 19h4"],
   ["/research", "Research", "M6 3h9l4 4v14H6zM9 12h7M9 16h7"],
-  ["/ideas", "Ideas", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"],
-  ["/algo", "Algo", "M4 17l5-6 4 4 7-9M15 6h5v5"],
 ] as const;
 
 const Icon = ({ d }: { d: string }) => (
   <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>
 );
+
+const isOn = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
 export default function Nav() {
   const path = usePathname();
@@ -60,7 +61,7 @@ export default function Nav() {
           </Link>
           <div className="hidden sm:flex items-center gap-1">
             {LINKS.map(([href, label]) => {
-              const on = path.startsWith(href);
+              const on = isOn(path, href);
               return (
                 <Link key={href} href={href} aria-current={on ? "page" : undefined}
                   className={`px-3 md:px-4 py-2 whitespace-nowrap rounded-full border transition-colors ${on ? "text-paper bg-panel border-border" : "text-muted border-transparent hover:text-paper"}`}>
@@ -75,21 +76,21 @@ export default function Nav() {
             <span className="hidden md:inline">Find a stock</span>
             <kbd className="hidden lg:inline font-sans text-xs border border-border rounded px-1.5">/</kbd>
           </button>
-          <button
+          {path !== "/" && <button
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             aria-label={`Use ${theme === "dark" ? "light" : "dark"} theme`}
             title={`Use ${theme === "dark" ? "light" : "dark"} theme`}
             className="shrink-0 w-10 h-10 rounded-full border border-border text-muted hover:text-paper hover:border-brand transition-colors sm:-ml-7"
           >
             {theme === "dark" ? "☀" : "☾"}
-          </button>
+          </button>}
         </div>
       </nav>
 
       {/* Phones: the same pages within reach of a thumb. */}
-      <nav aria-label="Pages" className="sm:hidden fixed bottom-0 inset-x-0 z-50 grid grid-cols-4 border-t border-border/60 bg-bg/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Pages" className="sm:hidden fixed bottom-0 inset-x-0 z-50 grid grid-cols-3 border-t border-border/60 bg-bg/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
         {LINKS.map(([href, label, d]) => {
-          const on = path.startsWith(href);
+          const on = isOn(path, href);
           return (
             <Link key={href} href={href} aria-current={on ? "page" : undefined} className={`h-14 flex flex-col items-center justify-center gap-0.5 text-[11px] transition-colors active:bg-panel ${on ? "text-brand" : "text-muted"}`}>
               <Icon d={d} />
