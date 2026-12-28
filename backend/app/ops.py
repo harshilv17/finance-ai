@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import sys
 import time
@@ -11,6 +12,7 @@ import uuid
 from collections import defaultdict, deque
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from app.screener import store
 from app.screener.markets import MARKETS
@@ -116,6 +118,23 @@ def traffic() -> dict[str, dict]:
 LATE = timedelta(hours=3)  # a scan takes under an hour; later than this and something is stuck
 
 
+BACKUPS = Path(os.getenv("BACKUP_DIR", "/backups"))  # exists on the server only; written by deploy/backup.sh
+
+
+def backup_problems(now: datetime) -> list[str]:
+    """A backup job that stopped running reports nothing, so its absence is what we look for."""
+    if not BACKUPS.is_dir():
+        return []
+    age = lambda f: now.timestamp() - f.stat().st_mtime  # noqa: E731
+    newest, drill = min(map(age, BACKUPS.glob("*.dump")), default=None), BACKUPS / "last-drill"
+    out = []
+    if newest is None or newest > 27 * 3600:
+        out.append("Backup is missing" if newest is None else f"Backup is late: the last one is {newest / 3600:.0f} hours old")
+    if not drill.exists() or age(drill) > 9 * 86400:
+        out.append("No backup has been proven to restore in the last 9 days")
+    return out
+
+
 def health(now: datetime | None = None) -> dict:
     """{ok, problems, traffic}. Every problem says what is wrong in words, because it ends up in an email."""
     now, problems = now or datetime.now(timezone.utc), []
@@ -131,6 +150,7 @@ def health(now: datetime | None = None) -> dict:
         store.R.ping()
     except Exception as e:
         problems.append(f"Redis is not answering ({type(e).__name__})")
+    problems += backup_problems(now)
     seen = traffic()
     for route, t in seen.items():
         if t["requests"] < ENOUGH:

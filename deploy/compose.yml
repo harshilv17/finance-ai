@@ -28,6 +28,17 @@ services:
     healthcheck: { test: ["CMD", "pg_isready", "-U", "app", "-d", "finance_ai"], interval: 5s, retries: 20 }
     shm_size: 256mb
     restart: unless-stopped
+  backup: # daily copy, and a weekly proof that it restores. See README.md
+    <<: *logs
+    image: postgres:17
+    environment: { PGHOST: db, PGUSER: app, PGPASSWORD: "${DB_PASSWORD}", PGDATABASE: finance_ai }
+    # A folder on the server, not a Docker volume: `docker compose down -v` must not take the backups with it.
+    volumes: ["/var/backups/finance-ai:/backups", "./backup.sh:/usr/local/bin/backup.sh:ro"]
+    entrypoint: ["backup.sh", "loop"]
+    init: true
+    depends_on:
+      db: { condition: service_healthy }
+    restart: unless-stopped
   redis:
     <<: *logs
     image: redis:7
@@ -35,6 +46,7 @@ services:
     restart: unless-stopped
   api:
     <<: *app
+    volumes: ["/var/backups/finance-ai:/backups:ro"] # the health report checks their age
     command: uvicorn main:app --host 0.0.0.0 --port 8000
   scheduler: # scans after each close; starts the algo at 09:10 IST on days you armed it
     <<: *app
