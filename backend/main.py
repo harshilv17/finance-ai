@@ -18,6 +18,7 @@ from app import alerts, ops
 from app.algo.api import router as algo_router
 from app.research.agent import research
 from app.research.ideas import candidates, ideas
+from app.research.shared import ask
 from app.screener import engine as scr_engine
 from app.screener import job as scr_job
 from app.screener import store as scr_store
@@ -143,7 +144,7 @@ def _ndjson(events) -> StreamingResponse:
     async def gen():
         try:
             async for event in events:
-                yield json.dumps(event) + "\n"
+                yield (json.dumps(event) if event else "") + "\n"  # an empty line only keeps the connection open
         except Exception:
             logging.getLogger("research").exception("stream failed")
             yield json.dumps({"type": "error", "message": "Something went wrong on our side. Try again in a minute."}) + "\n"
@@ -153,12 +154,13 @@ def _ndjson(events) -> StreamingResponse:
 
 @app.get("/api/research/{symbol}")
 async def research_stream(symbol: str) -> StreamingResponse:
-    return _ndjson(research(_base(symbol)))
+    sym = _base(symbol)
+    return _ndjson(ask(f"research:{sym}", market_of(sym), lambda: research(sym)))
 
 
 @app.get("/api/ideas")
 async def ideas_stream(n: int = Query(8, ge=3, le=12), market: MarketId = "IN") -> StreamingResponse:
-    return _ndjson(ideas(n, market))
+    return _ndjson(ask(f"ideas:{market}:{n}", market, lambda: ideas(n, market)))
 
 
 @app.get("/api/ideas/shortlist")

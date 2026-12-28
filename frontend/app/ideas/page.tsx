@@ -8,7 +8,7 @@ import { Segment } from "@/components/screener/ui";
 import { useStored } from "@/lib/lists";
 import { num, ticker, type MarketId } from "@/lib/market";
 import { getJson } from "@/lib/net";
-import { streamNdjson } from "@/lib/screener";
+import { streamNdjson, waiting, when } from "@/lib/screener";
 
 type Candidate = {
   symbol: string;
@@ -27,14 +27,16 @@ type Pick = { symbol: string; conviction: string; thesis: string; catalyst?: str
 type Event =
   | { type: "candidates"; scanDate: string; items: Candidate[] }
   | { type: "result"; symbol: string; ok: boolean }
-  | { type: "ideas"; market: string; picks: Pick[] }
+  | { type: "ideas"; market: string; picks: Pick[]; at?: string }
+  | { type: "queued"; ahead: number }
   | { type: "error"; message: string };
 
 export default function IdeasPage() {
   const router = useRouter();
   const [cands, setCands] = useState<Candidate[]>([]);
   const [scanDate, setScanDate] = useState("");
-  const [ideas, setIdeas] = useState<{ market: string; picks: Pick[] } | null>(null);
+  const [ideas, setIdeas] = useState<{ market: string; picks: Pick[]; at?: string } | null>(null);
+  const [ahead, setAhead] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [market, setMarket] = useStored<MarketId>("fa:market", "IN");
@@ -55,6 +57,8 @@ export default function IdeasPage() {
   }, [market, tries]);
 
   function apply(e: Event) {
+    if (e.type === "queued") return setAhead(e.ahead);
+    setAhead(null);
     if (e.type === "candidates") {
       setCands(e.items);
       setScanDate(e.scanDate);
@@ -73,6 +77,7 @@ export default function IdeasPage() {
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setAhead(null);
       setRunning(false);
     }
   }
@@ -82,12 +87,13 @@ export default function IdeasPage() {
       <PageHead title="The strongest setups tonight." wide="max-w-5xl" aside={
         <div className={`flex flex-wrap items-center gap-4 ${running ? "pointer-events-none opacity-60" : ""}`}>
           <Segment label="Market" value={market} onChange={setMarket} options={[["IN", "India"], ["US", "US"]]} />
-          <button onClick={run} disabled={running} className="h-11 rounded-full bg-paper px-6 font-semibold text-bg">{running ? "Reading 8 stocks…" : ideas ? "Rank again" : "Rank with AI"}</button>
+          {!ideas && <button onClick={run} disabled={running} className="h-11 rounded-full bg-paper px-6 font-semibold text-bg">{running ? (ahead === null ? "Reading 8 stocks…" : "Waiting…") : "Rank with AI"}</button>}
         </div>
       }>Straight from the latest scan. The AI can read each company&apos;s financials and news, then rank them.</PageHead>
       <div className="mx-auto max-w-5xl space-y-6 px-5 pb-16 pt-6">
       {error && <div role="alert" className="bg-panel border border-border rounded p-4 text-sm">{error} <span className="text-muted">The shortlist below comes from the scan and still holds.</span></div>}
 
+      {ahead !== null && <p role="status" className="text-sm text-muted">{waiting(ahead)}</p>}
       {ideas && (
         <section className="space-y-3">
           {ideas.market && (
@@ -122,7 +128,7 @@ export default function IdeasPage() {
               </p>
             </div>
           ))}
-          <p className="text-xs text-muted">Education only. Not investment advice.</p>
+          <p className="text-xs text-muted">{ideas.at && `Ranked ${when(ideas.at)}. A new ranking can be made after the next scan. `}Education only. Not investment advice.</p>
         </section>
       )}
 
