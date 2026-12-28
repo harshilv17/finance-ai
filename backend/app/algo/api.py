@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
+from app import ops
 from app.algo import feed, live, state
 from app.algo.strategy import STRATEGIES, Config, backtest
 
@@ -143,9 +144,7 @@ router.include_router(own)
 
 
 if __name__ == "__main__":  # after the close: keep today's paper result
-    import logging
-
-    logging.basicConfig(level=logging.INFO)
+    ops.setup_logs()
     state.init()
     cfg, day = saved(), state.today()
     p = paper(cfg, day)

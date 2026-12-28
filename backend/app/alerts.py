@@ -14,6 +14,7 @@ from datetime import date, timedelta
 
 import httpx
 
+from app import ops
 from app.screener import store
 from app.screener.markets import MARKETS, market_of
 
@@ -159,5 +160,5 @@ def digest(market: str = "IN") -> int:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    ops.setup_logs()
     print(json.dumps({"chatsMessaged": digest(*sys.argv[1:2])}))

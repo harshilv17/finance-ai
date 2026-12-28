@@ -1,0 +1,23 @@
+name: watch
+# Asks the live API whether it is well. A failed run emails the repository owner. It runs here and not on the
+# server, because a server that is down cannot say so.
+on:
+  schedule:
+    - cron: "7,37 * * * *" # GitHub often starts these hours late, so this is a safety net, not a pager
+  workflow_dispatch:
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Problems, if any, are listed below
+        run: |
+          for try in 1 2 3; do
+            code=$(curl -sS -m 20 -o report.json -w '%{http_code}' https://api.finance.harshil.co/api/health) || code=none
+            [ "$code" = 200 ] && exit 0
+            sleep 30 # a restart takes seconds; only a lasting problem is worth an email
+          done
+          echo "Answer: $code"
+          jq -r '.problems[]?' report.json
+          exit 1

@@ -14,6 +14,7 @@ import sys
 import time
 from datetime import datetime, time as clock, timezone
 
+from app import ops
 from app.algo import live, state
 from app.screener import store
 from app.screener.markets import MARKETS
@@ -83,5 +84,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO)
+    ops.setup_logs()
     main()
