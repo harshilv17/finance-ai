@@ -70,6 +70,9 @@ create table if not exists fundamentals (
 create table if not exists sync (
     key text primary key, data jsonb not null, at timestamptz not null default now()
 );
+create table if not exists ai_answers (
+    key text primary key, scan_id int not null, events jsonb not null, at timestamptz not null default now()
+);
 create table if not exists holdings (
     symbol text primary key, data jsonb not null, fetched_at timestamptz not null default now()
 );
@@ -364,6 +367,22 @@ def breadth_history(limit: int, market: str = "IN") -> list[dict]:
     with db() as c:
         rows = c.execute("select data from breadth where market = %s order by d desc limit %s", (market, limit)).fetchall()
     return [r[0] for r in reversed(rows)]
+
+
+# ---------- finished AI runs, see app/research/shared.py ----------
+
+def get_answer(key: str, scan_id: int) -> list[dict] | None:
+    """The saved run, unless there is a newer scan or it is over half a day old: news moves faster than scans."""
+    with db() as c:
+        row = c.execute("select events from ai_answers where key = %s and scan_id = %s and at > now() - interval '12 hours'",
+                        (key, scan_id)).fetchone()
+    return row and row[0]
+
+
+def save_answer(key: str, scan_id: int, events: list[dict]) -> None:
+    with db() as c:
+        c.execute("""insert into ai_answers (key, scan_id, events) values (%s, %s, %s) on conflict (key) do update
+                     set scan_id=excluded.scan_id, events=excluded.events, at=now()""", (key, scan_id, json.dumps(events)))
 
 
 # ---------- a visitor's lists, notes and setups, shared between their devices ----------
