@@ -2,7 +2,6 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Nav from "@/components/Nav";
-import SmoothScroll from "@/components/SmoothScroll";
 import { THEME_SCRIPT } from "@/lib/theme-script";
 
 // Latin letters and ₹ from Google Fonts (all SIL Open Font License), kept here so a build never depends on Google answering.
@@ -24,7 +23,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body suppressHydrationWarning>
-        <SmoothScroll />
         <Nav />
         <div className="pt-16 pb-[calc(3.5rem+env(safe-area-inset-bottom))] sm:pb-0">{children}</div>
       </body>
