@@ -1,12 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState } from "react";
-import { streamNdjson } from "@/lib/screener";
+import { streamNdjson, waiting, when } from "@/lib/screener";
 
 type Event =
   | { type: "tool"; name: string; args: Record<string, string> }
   | { type: "result"; name: string; ok: boolean }
-  | { type: "report"; text: string }
+  | { type: "report"; text: string; at?: string }
+  | { type: "queued"; ahead: number }
   | { type: "error"; message: string };
 
 type Step = { name: string; args: Record<string, string>; ok?: boolean };
@@ -46,17 +47,24 @@ function Report({ text }: { text: string }) {
 export default function Research({ symbol, autoStart = false }: { symbol: string; autoStart?: boolean }) {
   const [steps, setSteps] = useState<Step[]>([]);
   const [report, setReport] = useState("");
+  const [at, setAt] = useState("");
+  const [ahead, setAhead] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
 
   function apply(e: Event) {
+    if (e.type === "queued") return setAhead(e.ahead);
+    setAhead(null);
     if (e.type === "tool") setSteps((s) => [...s, { name: e.name, args: e.args }]);
     else if (e.type === "result")
       setSteps((s) => {
         const i = s.findIndex((x) => x.name === e.name && x.ok === undefined);
         return i < 0 ? s : s.map((x, j) => (j === i ? { ...x, ok: e.ok } : x));
       });
-    else if (e.type === "report") setReport(e.text);
+    else if (e.type === "report") {
+      setReport(e.text);
+      setAt(e.at ?? "");
+    }
     else setError(e.message);
   }
 
@@ -79,6 +87,7 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      setAhead(null);
       setRunning(false);
     }
   }
@@ -92,14 +101,17 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
             Reads the financials, peers, technicals and news, then writes a report.
           </div>
         </div>
-        <button
+        {!report && <button
           onClick={run}
           disabled={running}
           className="ml-auto shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
         >
-          {running ? "Researching…" : report ? "Run again" : "Write report"}
-        </button>
+          {running ? "Researching…" : "Write report"}
+        </button>}
       </div>
+
+      {ahead !== null && <p role="status" className="text-sm text-muted">{waiting(ahead)}</p>}
+      {running && ahead === null && !report && <p className="text-xs text-muted">Takes up to a minute. You can leave this page: the report keeps going and will be here when you come back.</p>}
 
       {steps.length > 0 && (
         <ol className="space-y-1 text-sm border-l border-border pl-4">
@@ -122,6 +134,7 @@ export default function Research({ symbol, autoStart = false }: { symbol: string
 
       {error && <div role="alert" className="text-danger text-sm">{error}</div>}
       {report && <Report text={report} />}
+      {report && at && <p className="text-xs text-muted">Written {when(at)}. A new one can be written after the next scan.</p>}
     </div>
   );
 }

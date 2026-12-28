@@ -265,6 +265,10 @@ export async function runScan(market: MarketId): Promise<void> {
   if (!r.ok && r.status !== 409) throw new Error(`Run failed (${r.status})`);
 }
 
+/** For AI answers, which are shared between visitors and may have to wait their turn. */
+export const waiting = (ahead: number) => (ahead ? `${ahead} ${ahead === 1 ? "request is" : "requests are"} ahead of yours. It starts by itself.` : "Yours is next. It starts by itself.");
+export const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
 const QUIET = 120_000; // one step of the AI can take 90 s with its retry
 
 /** Read an NDJSON response line by line, calling onEvent for each parsed object. `last` names the event types that end
