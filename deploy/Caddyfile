@@ -1,5 +1,9 @@
 # HTTPS certificate for API_HOST, renewed by itself. Live research streams are not compressed, so each line arrives at once.
 {$API_HOST} {
 	encode zstd gzip
-	reverse_proxy api:8000
+	reverse_proxy api:8000 {
+		# While the API restarts, hold visitors for a moment rather than fail them.
+		lb_try_duration 20s
+		lb_try_interval 250ms
+	}
 }

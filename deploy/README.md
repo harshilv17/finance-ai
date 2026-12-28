@@ -19,7 +19,9 @@ peaks at about 3 GB on top of the database and the API, so 4 GB is too tight.
    `bun run deploy`.
 4. Turn off the `nightly-scan` workflow in GitHub and delete the Render services.
 
-**Update:** `git pull && docker compose up -d --build`. **Stop the algo now:** the button on the Algo page, or
+**Update:** `./release.sh`. It puts the newest `master` live, watches real pages for a minute, and goes back to the
+previous version by itself if more than 1% of requests fail or the slowest 5% take over 0.8 seconds. To go back by hand:
+`./release.sh <older commit>`. The website goes back with `bunx wrangler rollback` in `frontend/`. **Stop the algo now:** the button on the Algo page, or
 `docker compose stop scheduler` (stop orders already at the exchange stay there).
 
 ## Backups
