@@ -7,10 +7,6 @@ export const pct = (v: number | null | undefined, d = 1) => (v == null ? "—" :
 export const tone = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "text-accent" : v < 0 ? "text-danger" : "");
 export const day = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : "—";
-export const pill = (on: boolean) =>
-  `px-3 py-1.5 rounded-full text-sm border transition-colors ${
-    on ? "bg-brand/15 border-brand text-brand" : "bg-panel border-border text-muted hover:text-paper"
-  }`;
 /** 16 px on phones: iOS zooms the page into anything smaller. */
 export const field = "bg-panel border border-border rounded px-2.5 py-1.5 text-base sm:text-sm outline-none focus:border-brand";
 export const quiet = "py-1 text-sm text-muted hover:text-brand";
@@ -19,9 +15,9 @@ export function Segment<T extends string>({ value, options, onChange, label }: {
   value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void; label: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-max max-w-full bg-panel border border-border rounded overflow-x-auto text-xs">
+    <div role="group" aria-label={label} className="flex w-max max-w-full flex-wrap gap-1 text-[13px]">
       {options.map(([v, text]) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={`px-3 py-1.5 min-h-8 whitespace-nowrap transition-colors ${value === v ? "bg-brand text-bg font-medium" : "text-muted hover:text-paper"}`}>
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)} className={`h-9 rounded-full px-3.5 whitespace-nowrap transition-colors ${value === v ? "bg-paper text-bg font-semibold" : "text-muted hover:bg-panel hover:text-paper"}`}>
           {text}
         </button>
       ))}
@@ -48,7 +44,6 @@ export function Dialog({ open, onClose, title, side, top, children }: {
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      data-lenis-prevent
       aria-label={title}
       className={`bg-panel text-paper border border-border p-0 backdrop:bg-black/60 ${
         side ? "!my-0 ml-auto mr-0 h-dvh max-h-none w-full max-w-xl" : `!mx-auto rounded-xl w-[calc(100%-2rem)] max-h-[88vh] ${top ? "!mt-[10vh] !mb-auto max-w-xl" : "!my-auto max-w-4xl"}`
@@ -90,7 +85,7 @@ export function Toast({ note, close }: { note: Note | null; close: () => void })
 
 /** A button with a small panel under it (a bottom sheet on phones), on the native <details> element.
  *  Closes on outside click or Esc. */
-export function Menu({ label, children, wide }: { label: React.ReactNode; children: React.ReactNode; wide?: boolean }) {
+export function Menu({ label, children, wide, end }: { label: React.ReactNode; children: React.ReactNode; wide?: boolean; end?: boolean }) {
   const ref = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
@@ -108,7 +103,7 @@ export function Menu({ label, children, wide }: { label: React.ReactNode; childr
   return (
     <details ref={ref} className="relative">
       <summary className={`${field} cursor-pointer list-none [&::-webkit-details-marker]:hidden whitespace-nowrap`}>{label} ▾</summary>
-      <div data-lenis-prevent className={`fixed inset-x-3 bottom-[4.5rem] z-[60] sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-0 sm:mt-1 sm:z-40 ${wide ? "sm:w-96" : "sm:w-64"} max-h-[70vh] overflow-y-auto bg-panel border border-border rounded-lg shadow-xl p-3`}>
+      <div className={`fixed inset-x-3 bottom-[4.5rem] z-[60] sm:absolute sm:inset-x-auto sm:bottom-auto ${end ? "sm:right-0" : "sm:left-0"} sm:mt-1 sm:z-40 ${wide ? "sm:w-96" : "sm:w-64"} max-h-[70vh] overflow-y-auto bg-panel border border-border rounded-lg shadow-xl p-3`}>
         {children}
       </div>
     </details>

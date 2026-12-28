@@ -252,6 +252,8 @@ export async function loadSnapshot(market: MarketId, show: (s: Snapshot, breadth
 }
 export const fetchBreadth = (market: MarketId, limit = 120) =>
   get<{ items: BreadthPoint[] }>(`/api/scanner/breadth?limit=${limit}&market=${market}`, "default").then((d) => d.items);
+/** Each stock's last 90 sessions as a string of heights, "0" to "X". The address carries the scan, so it downloads once. */
+export const fetchShapes = (market: MarketId, id: number) => get<Record<string, string>>(`/api/scanner/shapes?market=${market}&v=${id}`, "default", 60_000);
 export const fetchStatus = () => get<Status>("/api/scanner/status");
 export const fetchTechnicals = (sym: string) => get<FullRow>(`/api/scanner/stock/${encodeURIComponent(sym)}`);
 export const fetchChart = (sym: string, tf: "D" | "W" = "D", bars = 260) =>

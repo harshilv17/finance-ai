@@ -48,6 +48,20 @@ export const NO_LISTS: Lists = {
   A: { name: "Watchlist A", items: {} }, B: { name: "Watchlist B", items: {} }, C: { name: "Watchlist C", items: {} },
 };
 
+export const isWatched = (lists: Lists, symbol: string) => LIST_IDS.some((id) => symbol in lists[id].items);
+/** One tap to follow or forget a stock: into the first list, or out of all of them. */
+export function toggleWatch(lists: Lists, symbol: string, entry: Entry): Lists {
+  const on = LIST_IDS.filter((id) => symbol in lists[id].items);
+  const next = { ...lists };
+  for (const id of on.length ? on : (["A"] as const)) {
+    const items = { ...lists[id].items };
+    if (on.length) delete items[symbol];
+    else items[symbol] = entry;
+    next[id] = { ...lists[id], items };
+  }
+  return next;
+}
+
 const SYMBOL = /^[A-Z0-9][A-Z0-9&-]{0,19}(\.(BO|US))?$/;
 
 /** Tickers from pasted text: commas, spaces or lines, with or without an exchange prefix, .NS or -EQ. */

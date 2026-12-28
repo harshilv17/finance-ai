@@ -34,7 +34,7 @@ export default function ListsMenu({ lists, setLists, view, setView, all, onScree
   }
 
   return (
-    <Menu wide label={`★ ${view ? lists[view].name : "Watchlists"}`}>
+    <Menu wide end label={`★ ${view ? lists[view].name : "Watchlists"}`}>
       <div className="space-y-3 text-sm">
         {LIST_IDS.map((id) => {
           const count = Object.keys(lists[id].items).length, g = gain(id);
