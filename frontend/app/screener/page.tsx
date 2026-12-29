@@ -2,27 +2,30 @@
 
 import dynamic from "next/dynamic";
 import { startTransition, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import StockDetail from "@/components/screener/StockDetail";
 import { COL, COLUMNS, DEFAULT_COLS, type ColCtx } from "@/components/screener/columns";
 import ListsMenu from "@/components/screener/ListsMenu";
 import { Breadth, IndexStrip } from "@/components/screener/Market";
+import Question from "@/components/screener/Question";
 import RulesPanel from "@/components/screener/RulesPanel";
+import StockList from "@/components/screener/StockList";
 import StockTable, { type Sort } from "@/components/screener/StockTable";
-import { Menu, Segment, Toast, field, pill, quiet, type Note } from "@/components/screener/ui";
-import { LIST_IDS, NO_LISTS, csvCell, download, parseTickers, useStored, type ListId, type Lists } from "@/lib/lists";
+import { Menu, Segment, Toast, field, quiet, type Note } from "@/components/screener/ui";
+import { factsFor } from "@/lib/ask";
+import { LIST_IDS, NO_LISTS, csvCell, download, isWatched, parseTickers, toggleWatch, useStored, type ListId, type Lists } from "@/lib/lists";
 import { MARKETS, ticker, tvSymbol, type MarketId } from "@/lib/market";
 import type { NetError } from "@/lib/net";
-import { BY_ID, RULES, START, cleanSetup, defaults, isStart, matches, type Setup, type Val } from "@/lib/rules";
-import { fetchClosesOn, fetchStatus, loadSnapshot, runScan, type BreadthPoint, type Row, type Snapshot, type Status } from "@/lib/screener";
+import { START, cleanSetup, isStart, matches, type Setup, type Val } from "@/lib/rules";
+import { fetchClosesOn, fetchShapes, fetchStatus, loadSnapshot, runScan, type BreadthPoint, type Row, type Snapshot, type Status } from "@/lib/screener";
 
 // Loaded when first opened: they bring the chart libraries.
 const ChartGrid = dynamic(() => import("@/components/screener/ChartGrid"));
 const Sectors = dynamic(() => import("@/components/screener/Sectors"));
 const HealthPanel = dynamic(() => import("@/components/screener/HealthPanel"));
 const MarketMap = dynamic(() => import("@/components/screener/MarketMap"));
-const QuickLook = dynamic(() => import("@/components/screener/QuickLook"));
 
-// The five most people need, one tap away. Every other rule is behind "All filters".
-const QUICK = ["breakout", "stage2", "rsA", "near", "vol"].map((id) => BY_ID.get(id)!);
+const VIEWS = [["list", "Stocks"], ["table", "Numbers"], ["map", "Map"], ["charts", "Charts"], ["market", "Market"]] as const;
+type View = (typeof VIEWS)[number][0];
 const cleanSaved = (raw: unknown) => Object.fromEntries(Object.entries((raw ?? {}) as object).map(([k, v]) => [k, cleanSetup(v)]));
 const BY_STRENGTH: Sort = { key: "rsRankScore", dir: -1 }; // the order the first stocks arrive in
 const listEntry = (r: Row, at: string) => ({ at, px: r.currentClose });
@@ -37,23 +40,23 @@ export default function ScreenerPage() {
   const [setup, setSetup] = useState<Setup>(START);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<Sort>(BY_STRENGTH);
-  const [tab, setTab] = useState<"table" | "map" | "charts" | "sectors">("table");
+  const [tab, setTab] = useState<View>("list");
   const [mode, setMode] = useState<"tech" | "fund">("tech");
   const [listView, setListView] = useState<ListId | null>(null);
   const [shared, setShared] = useState<{ name: string; symbols: string[] } | null>(null);
   const [panel, setPanel] = useState<"rules" | "health" | null>(null);
+  const [focus, setFocus] = useState<string>();
+  const [shapes, setShapes] = useState<Record<string, string>>({});
   const [checking, setChecking] = useState("");
   const [note, setNoteLine] = useState<Note | null>(null);
-  const [look, setLook] = useState<string | null>(null); // the stock in the quick look
+  const [look, setLook] = useState<string | null>(null); // the stock opened in place
 
   const [lists, setLists] = useStored<Lists>("fa:lists", NO_LISTS);
   const [saved, setSaved] = useStored<Record<string, Setup>>("fa:filters", {}, cleanSaved);
   const [notes, setNotes] = useStored<Record<string, string>>("fa:notes", {});
   const [picked, setPicked] = useStored<typeof DEFAULT_COLS>("fa:cols", DEFAULT_COLS);
-  const [showHealth, setShowHealth] = useStored("fa:breadth", true);
   const [since, setSince] = useState("");
   const [past, setPast] = useState<Record<string, number> | null>(null);
-  const tableBox = useRef<HTMLDivElement>(null);
 
   const wanted = useRef(market);
   async function load(m: MarketId) {
@@ -76,6 +79,8 @@ export default function ScreenerPage() {
     setSnap(null);
     setBreadth([]);
     setErr(null);
+    setLook(null);
+    setShapes({});
     load(market);
   }, [market]);
   useEffect(() => {
@@ -111,6 +116,16 @@ export default function ScreenerPage() {
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap]);
+
+  // The little drawings come after the list, so they never hold it up. Without them the list still works.
+  const scan = snap?.meta.id;
+  useEffect(() => {
+    let live = true;
+    if (scan) fetchShapes(market, scan).then((x) => live && setShapes(x)).catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [scan, market]);
 
   useEffect(() => {
     if (!since) return setPast(null);
@@ -152,24 +167,17 @@ export default function ScreenerPage() {
 
   // Columns that only make sense in context join the picked ones automatically.
   const cols = [...(listView ? ["added"] : []), ...(past ? ["past", "gain"] : []), ...picked[mode]].filter((k, i, a) => a.indexOf(k) === i);
-  const active = Object.keys(setup.on);
   // The first stocks are the right answer only for the untouched table. Anything else waits for all of them.
-  const untouched = isStart(setup) && !q && !listView && !shared && !since && sort === BY_STRENGTH && tab === "table";
+  const untouched = isStart(setup) && !q && !listView && !shared && !since && sort === BY_STRENGTH && tab === "list";
   const waiting = !!snap?.partial && !untouched;
   const running = status?.status === "running";
 
-  const toggleRule = (id: string) => {
-    const on = { ...setup.on };
-    if (on[id]) delete on[id];
-    else on[id] = defaults(id);
-    setSetup({ ...setup, on });
-  };
   const toggleTile = (id: string, vals: Val[]) => {
     const on = { ...setup.on };
     if (JSON.stringify(on[id]) === JSON.stringify(vals)) delete on[id];
     else on[id] = vals;
     setSetup({ ...setup, on });
-    if (tab === "sectors") setTab("table");
+    setTab("list");
   };
   const toggleList = (id: ListId, r: Row) => {
     const items = { ...lists[id].items };
@@ -179,6 +187,11 @@ export default function ScreenerPage() {
     setLists({ ...lists, [id]: { ...lists[id], items } });
     // Undo brings back the date and price it was added at, which adding it again would lose.
     setNoteLine({ text: `${ticker(r.symbol)} ${had ? "removed from" : "added to"} ${lists[id].name}`, undo: had && (() => setLists(lists)) });
+  };
+  const watch = (r: Row) => {
+    const had = isWatched(lists, r.symbol);
+    setLists(toggleWatch(lists, r.symbol, listEntry(r, snap!.meta.scanDate)));
+    setNoteLine({ text: had ? `Stopped watching ${ticker(r.symbol)}` : `Watching ${ticker(r.symbol)}`, undo: had ? () => setLists(lists) : undefined });
   };
   const setNote = (s: string, text: string) => setNotes(Object.fromEntries(Object.entries({ ...notes, [s]: text }).filter(([, t]) => t)));
   async function copy(text: string, done: string) {
@@ -193,7 +206,7 @@ export default function ScreenerPage() {
     ].map((l) => l.map(csvCell).join(",")).join("\n"));
   const pickSector = (sector: string) => {
     setSetup({ ...setup, sector });
-    setTab("table");
+    setTab("list");
   };
 
   const list = late.listView && lists[late.listView];
@@ -202,14 +215,14 @@ export default function ScreenerPage() {
       {list && !Object.keys(list.items).length ? (
         <>
           <p className="font-medium">{list.name} is empty</p>
-          <p className="mt-1 text-muted">Press A, B or C beside any stock to keep it here and see how it moves from that day.</p>
-          <button onClick={() => setListView(null)} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Show all stocks</button>
+          <p className="mt-1 text-muted">Press the star beside any stock to keep it here and see how it moves from that day.</p>
+          <button onClick={() => setListView(null)} className="mt-4 rounded-full bg-paper text-bg font-semibold px-6 h-11">Show all stocks</button>
         </>
       ) : (
         <>
           <p className="font-medium">{late.q.trim() ? `No stock here matches “${late.q.trim()}”` : "No stock passes every filter"}</p>
           <p className="mt-1 text-muted">{Object.keys(late.setup.on).length ? "Take one filter off, or clear them all." : "Try a different sector, list or search."}</p>
-          <button onClick={() => { setSetup({ ...START, on: {}, tf: setup.tf }); setQ(""); setListView(null); setShared(null); }} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Clear filters and search</button>
+          <button onClick={() => { setSetup({ ...START, on: {}, tf: setup.tf }); setQ(""); setListView(null); setShared(null); }} className="mt-4 rounded-full bg-paper text-bg font-semibold px-6 h-11">Clear filters and search</button>
         </>
       )}
     </div>
@@ -217,174 +230,141 @@ export default function ScreenerPage() {
 
   // Kept while its inputs stand still, so opening a menu or typing does not redraw it.
   const table = useMemo(
-    () => <StockTable rows={rows} cols={cols} ctx={ctx} sort={late.sort} setSort={setSort} lists={lists} toggleList={toggleList} setNote={setNote} onOpen={setLook} open={look} empty={empty} />,
+    () => <StockTable rows={rows} cols={cols} ctx={ctx} sort={late.sort} setSort={setSort} lists={lists} toggleList={toggleList} setNote={setNote} onOpen={setLook} open={look} tf={tf} empty={empty} />,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the handlers only read lists, notes and snap, which rows and ctx follow
-    [rows, cols.join(), ctx, late.sort, lists, look, late.setup],
+    [rows, cols.join(), ctx, late.sort, lists, look, late.setup, tf],
   );
 
+  const picks = look ? snap?.rows.find((r) => r.symbol === look) : undefined;
+  const factKey = factsFor(late.setup, late.sort, 4, [...(late.listView ? ["added"] : []), ...(past ? ["gain"] : [])]).join();
+  const facts = useMemo(() => factKey.split(","), [factKey]);
+  const answers = <StockList rows={rows} facts={facts} ctx={ctx} shapes={shapes} lists={lists} onWatch={watch} toggleList={toggleList} open={look} setOpen={setLook} tf={tf} empty={empty} />;
+  const openRules = (id?: string) => {
+    setFocus(id);
+    setPanel("rules");
+  };
+
   return (
-    <main className={`max-w-[1600px] mx-auto px-4 py-5 sm:py-8 space-y-4 sm:space-y-5 max-sm:flex max-sm:flex-col ${look ? "xl:pr-[30rem]" : ""}`}>
-      <header className="flex flex-wrap items-end gap-4">
-        <div className="space-y-1 max-sm:w-full">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Screener</h1>
-          <p className="text-sm text-muted">
-            {snap ? `Scan of ${snap.meta.scanDate}, after the close. ${snap.meta.total.toLocaleString()} stocks on ${MARKETS[market].universe}.` : err ? "" : "Loading the latest scan…"}
-          </p>
-        </div>
-        <Segment label="Market" value={market} onChange={(m) => { setMarket(m); setSetup({ ...setup, sector: "", cap: setup.cap === "SME" ? "all" : setup.cap }); setShared(null); }} options={[["IN", "India"], ["US", "United States"]]} />
-        <div className="ml-auto flex items-center gap-3 text-sm">
-          {status && status.status !== "idle" && (
-            <span className={status.status === "error" ? "text-danger" : "text-muted"}>{running ? status.message : `Last run failed: ${status.message}`}</span>
-          )}
-          <button onClick={() => setPanel("health")} disabled={!snap || snap.partial} className="border border-border rounded px-4 py-2 hover:border-brand hover:text-brand disabled:opacity-50">Health check</button>
-          {/* ponytail: scans run nightly on the public site; the button only shows in local dev */}
-          {process.env.NODE_ENV === "development" && (
-            <button onClick={async () => { await runScan(market); setStatus({ status: "running", message: "Starting…" }); }} disabled={running} className="bg-brand text-bg font-medium px-4 py-2 rounded disabled:opacity-50">
-              {running ? "Scanning…" : "Run scan"}
-            </button>
-          )}
+    <main className="pb-16">
+      {/* The question sits on the same butter as Tonight; the answers on paler paper, where small numbers read best. */}
+      <header className="border-b border-ask-line bg-ask">
+        <div className="mx-auto max-w-[1400px] px-5 pb-8 pt-6 sm:pt-10">
+          <Question count={snap && !snap.partial ? passing.length : null} market={market} sectors={sectors} setup={setup} setSetup={setSetup} sort={sort} setSort={setSort} openRules={openRules}
+            sortLabel={COL.get(sort.key)?.label(ctx) ?? "name"}
+            setMarket={(m) => { setMarket(m); setSetup({ ...setup, sector: "", cap: setup.cap === "SME" ? "all" : setup.cap }); setShared(null); }} />
         </div>
       </header>
 
-      {err && !snap && (
-        <div role="alert" className="bg-panel border border-border rounded px-6 py-14 text-center text-sm">
-          <p className="font-medium">{err.status === 404 ? `No ${MARKETS[market].label} scan has finished yet` : "We couldn't load the stocks"}</p>
-          <p className="mt-1 text-muted">{err.status === 404 ? "The first one downloads 5 years of prices and can take an hour." : `Your lists, notes and filters are safe. ${err.message}`}</p>
-          <button onClick={() => { setErr(null); load(market); }} className="mt-4 rounded-full bg-brand text-bg font-semibold px-5 py-2.5">Try again</button>
-        </div>
-      )}
-      {err && snap?.partial && (
-        <p role="alert" className="bg-panel border border-border rounded px-4 py-3 text-sm">
-          Only the strongest {snap.rows.length} stocks have loaded. <span className="text-muted">{err.message}</span>{" "}
-          <button onClick={() => { setErr(null); load(market); }} className="text-brand hover:underline">Load the rest</button>
-        </p>
-      )}
-      {!snap && !err && <Loading />}
-      {/* On phones the stocks come first, so this waits at the end of the page. */}
-      <div className="space-y-4 sm:space-y-5 max-sm:order-last">
-        {!!snap?.meta.indices?.length && <IndexStrip indices={snap.meta.indices} />}
-        {breadth.length > 0 && (
-          showHealth ? <Breadth points={breadth} cap={setup.cap} setCap={(cap) => setSetup({ ...setup, cap })} on={setup.on} toggle={toggleTile} hide={() => setShowHealth(false)} narrow={!!look} />
-            : <button onClick={() => setShowHealth(true)} aria-expanded={false} className="text-xs text-muted hover:text-brand py-1.5">Show market health</button>
-        )}
-      </div>
-
-      <Toast note={note} close={() => setNoteLine(null)} />
-
-      {snap && (
-        <>
-          <section className="space-y-3">
-            <div className="swipe flex flex-wrap gap-2 items-center">
-              <Segment label="View" value={tab} onChange={setTab} options={[["table", "Stocks"], ["map", "Map"], ["charts", "Charts"], ["sectors", "Sectors"]]} />
-              {tab === "table" && <Segment label="Columns" value={mode} onChange={setMode} options={[["tech", "Technicals"], ["fund", "Fundamentals"]]} />}
-              {tab !== "sectors" && <Segment label="Timeframe" value={tf} onChange={(t) => setSetup({ ...setup, tf: t })} options={[["D", "Daily"], ["W", "Weekly"]]} />}
+      <div className="mx-auto max-w-[1400px] space-y-5 px-5 pt-5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div role="group" aria-label="View" className="flex gap-4 sm:gap-6">
+            {VIEWS.map(([v, text]) => <button key={v} aria-pressed={tab === v} onClick={() => setTab(v)} className={`h-10 text-[15px] sm:text-base ${tab === v ? "font-bold underline decoration-[3px] underline-offset-8" : "text-muted hover:text-paper"}`}>{text}</button>)}
+          </div>
+          {snap && (
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+              <input value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Find in this list" aria-label="Search symbol or name" className={`${field} h-10 w-44 max-sm:min-w-0 max-sm:flex-1`} />
               <fieldset disabled={snap.partial} className="contents">
-              <ListsMenu lists={lists} setLists={setLists} view={listView} setView={(v) => { setListView(v); setShared(null); }} all={snap.rows} onScreen={rows} asOf={snap.meta.scanDate} />
-              </fieldset>
-              <Menu label={`Setups (${Object.keys(saved).length})`}>
-                <SetupsMenu saved={saved} setSaved={setSaved} setup={setup} apply={(s) => { setSetup(s); setTab((t) => (t === "sectors" ? "table" : t)); }} />
-              </Menu>
-              {tab === "table" && (
-                <Menu label="Columns" wide>
-                  <ColumnsMenu ctx={ctx} picked={picked[mode]} set={(k) => setPicked({ ...picked, [mode]: k })} reset={() => setPicked({ ...picked, [mode]: DEFAULT_COLS[mode] })} />
+                <ListsMenu lists={lists} setLists={setLists} view={listView} setView={(v) => { setListView(v); setShared(null); }} all={snap.rows} onScreen={rows} asOf={snap.meta.scanDate} />
+                <Menu label="More" wide end>
+                  <div className="space-y-5 text-sm">
+                    <section><h3 className="mb-2 font-semibold">Saved questions</h3><SetupsMenu saved={saved} setSaved={setSaved} setup={setup} apply={(s) => { setSetup(s); setTab((t) => (t === "market" ? "list" : t)); }} /></section>
+                    <section className="space-y-2 border-t border-border pt-4">
+                      <label className="flex items-center justify-between gap-3">Gain since a date
+                        <span className="flex items-center gap-1"><input type="date" value={since} max={snap.meta.scanDate} onChange={(e) => setSince(e.target.value)} className={field} />{since && <button onClick={() => setSince("")} aria-label="Clear date" className="h-8 w-8">×</button>}</span>
+                      </label>
+                      <label className="flex items-center justify-between gap-3">Averages and RSI from<Segment label="Timeframe" value={tf} onChange={(t) => setSetup({ ...setup, tf: t })} options={[["D", "Days"], ["W", "Weeks"]]} /></label>
+                    </section>
+                    <section className="flex flex-col items-start gap-1 border-t border-border pt-3">
+                      <button onClick={() => setPanel("health")} className={act}>Check any stock or your holdings</button>
+                      <button onClick={() => copy(`${location.origin}/screener#${new URLSearchParams({ setup: JSON.stringify(setup) })}`, "Link copied")} className={act}>Copy a link to this question</button>
+                      <button onClick={() => copy(rows.map(tvSymbol).join(","), "Tickers copied")} title="Comma-separated EXCHANGE:SYMBOL list, pastes into a TradingView watchlist" className={act}>Copy tickers for TradingView</button>
+                      <button onClick={exportCsv} className={act}>Download for Excel</button>
+                      {/* ponytail: scans run nightly on the public site; the button only shows in local dev */}
+                      {process.env.NODE_ENV === "development" && <button onClick={async () => { await runScan(market); setStatus({ status: "running", message: "Starting…" }); }} disabled={running} className={act}>Run a scan now</button>}
+                    </section>
+                  </div>
                 </Menu>
-              )}
-            </div>
-
-            <div className="swipe flex flex-wrap gap-2 items-center">
-              {QUICK.map((r) => (
-                <button key={r.id} title={r.hint} aria-pressed={!!setup.on[r.id]} onClick={() => toggleRule(r.id)} className={pill(!!setup.on[r.id])}>
-                  {r.label(setup.on[r.id] ?? defaults(r.id))}
-                </button>
-              ))}
-              <button onClick={() => setPanel("rules")} className="rounded-full border border-brand px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand hover:text-bg transition-colors">All filters</button>
-            </div>
-            {active.length > 0 && (
-              <div className="swipe flex flex-wrap gap-2 items-center text-sm">
-                {active.map((id) => (
-                  <button key={id} onClick={() => toggleRule(id)} title="Remove this filter" className="px-2.5 py-1 rounded border border-brand/50 text-brand text-xs hover:line-through">
-                    {BY_ID.get(id)!.label(setup.on[id])} ×
-                  </button>
-                ))}
-                <button onClick={() => setSetup({ ...setup, on: {} })} className="py-1 text-muted underline">Clear all</button>
-                <button onClick={() => copy(`${location.origin}/screener#${new URLSearchParams({ setup: JSON.stringify(setup) })}`, "Link copied")} className={quiet}>Copy link to these filters</button>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-x-4 gap-y-2 items-center">
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search symbol or name" aria-label="Search symbol or name" className={`${field} w-56 max-sm:flex-1`} />
-              <select value={setup.sector} onChange={(e) => setSetup({ ...setup, sector: e.target.value })} aria-label="Sector" className={`${field} max-sm:w-36`}>
-                <option value="">All sectors</option>
-                {sectors.map((s) => <option key={s}>{s}</option>)}
-              </select>
-              {tab === "table" && (
-                <label className="text-sm text-muted flex items-center gap-2 max-sm:hidden">
-                  Gain since
-                  <input type="date" value={since} max={snap.meta.scanDate} onChange={(e) => setSince(e.target.value)} className={`${field} text-paper`} />
-                  {since && <button onClick={() => setSince("")} aria-label="Clear date" className="hover:text-paper">×</button>}
-                </label>
-              )}
-              <span className="text-sm text-muted sm:ml-auto tabular-nums" aria-live="polite">{snap.partial && err ? `${snap.rows.length} of ${snap.meta.total.toLocaleString()} stocks` : snap.partial ? `Loading all ${snap.meta.total.toLocaleString()} stocks…` : `${rows.length.toLocaleString()} of ${snap.rows.length.toLocaleString()} stocks`}</span>
-              {tab === "table" && (
-                <fieldset disabled={snap.partial} className="contents max-sm:hidden">
-                  <button onClick={() => copy(rows.map(tvSymbol).join(","), "Tickers copied")} title="Comma-separated EXCHANGE:SYMBOL list, pastes into a TradingView watchlist" className={quiet}>Copy tickers</button>
-                  <button onClick={exportCsv} title="These rows and columns as a file Excel opens" className={quiet}>Export CSV</button>
-                  <button onClick={() => tableBox.current?.requestFullscreen?.()} className={quiet}>Full screen</button>
-                </fieldset>
-              )}
-            </div>
-            {shared && !snap.partial && (
-              <div className="bg-brand/10 border border-brand/40 rounded px-4 py-3 text-sm flex flex-wrap items-center gap-3">
-                <span>Shared list <b>{shared.name}</b>, {shared.symbols.length} stocks.</span>
-                {LIST_IDS.map((id) => (
-                  <button key={id} className={quiet} onClick={() => {
-                    const add = snap.rows.filter((r) => shared.symbols.includes(r.symbol) && !(r.symbol in lists[id].items));
-                    setLists({ ...lists, [id]: { ...lists[id], items: { ...lists[id].items, ...Object.fromEntries(add.map((r) => [r.symbol, listEntry(r, snap.meta.scanDate)])) } } });
-                    setShared(null);
-                    setListView(id);
-                  }}>Add to {lists[id].name}</button>
-                ))}
-                <button onClick={() => setShared(null)} className={`${quiet} ml-auto`}>Close</button>
-              </div>
-            )}
-          </section>
-
-          {waiting ? (
-            <div className="border border-border rounded p-10 text-center text-sm text-muted">Loading all {snap.meta.total.toLocaleString()} stocks…</div>
-          ) : tab === "sectors" ? (
-            <Sectors market={market} rows={rows} indices={snap.meta.indices} flow={snap.meta.sectorFlow} onPick={pickSector} />
-          ) : tab === "map" ? (
-            <MarketMap rows={rows} market={market} onOpen={setLook} onSector={(sector) => setSetup({ ...setup, sector: setup.sector === sector ? "" : sector })} />
-          ) : tab === "charts" ? (
-            <ChartGrid rows={rows} tf={tf} setTf={(t) => setSetup({ ...setup, tf: t })} />
-          ) : (
-            <div ref={tableBox} data-lenis-prevent className={`overflow-auto border border-border rounded bg-bg transition-opacity ${late !== now ? "opacity-60" : ""}`}>
-              {table}
+              </fieldset>
             </div>
           )}
-          <p className="text-xs text-muted">
-            Daily bars, results dates and ratios from Yahoo Finance{market === "IN" ? "; fund holdings from NSE filings" : ""}. RS is the return against the {MARKETS[market].bench} over 5, 20 and 50 days,
-            ranked across all stocks. Not investment advice.
+        </div>
+
+        {status && status.status !== "idle" && <p role="status" className={`text-sm ${status.status === "error" ? "text-danger" : "text-muted"}`}>{running ? status.message : `Last run failed: ${status.message}`}</p>}
+        {err && !snap && (
+          <div role="alert" className="py-14 text-center">
+            <p className="font-display text-3xl font-extrabold tracking-tight">{err.status === 404 ? `No ${MARKETS[market].label} scan has finished yet.` : "We couldn't load the stocks."}</p>
+            <p className="mt-3 text-muted">{err.status === 404 ? "The first one downloads 5 years of prices and can take an hour." : `Your lists, notes and filters are safe. ${err.message}`}</p>
+            <button onClick={() => { setErr(null); load(market); }} className="mt-5 h-11 rounded-full bg-paper px-6 font-semibold text-bg">Try again</button>
+          </div>
+        )}
+        {err && snap?.partial && (
+          <p role="alert" className="rounded-lg bg-panel px-4 py-3 text-sm">
+            Only the strongest {snap.rows.length} stocks have loaded. <span className="text-muted">{err.message}</span>{" "}
+            <button onClick={() => { setErr(null); load(market); }} className="font-semibold underline underline-offset-4">Load the rest</button>
           </p>
-          <RulesPanel open={panel === "rules"} onClose={() => setPanel(null)} setup={setup} setSetup={setSetup} count={passing.length} market={market} />
-          {panel === "health" && <HealthPanel open onClose={() => setPanel(null)} rows={snap.rows} symbol={checking} setSymbol={setChecking} lists={lists} />}
-          {look && <QuickLook rows={rows} all={snap.rows} symbol={look} show={setLook} lists={lists} toggleList={toggleList} tf={tf} />}
-        </>
-      )}
+        )}
+        {!snap && !err && <Loading />}
+        {listView && <p className="text-sm">Showing <b>{lists[listView].name}</b>. <button onClick={() => setListView(null)} className="font-semibold underline underline-offset-4">Show all stocks</button></p>}
+        {shared && snap && !snap.partial && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg bg-panel px-4 py-3 text-sm">
+            <span>Shared list <b>{shared.name}</b>, {shared.symbols.length} stocks.</span>
+            {LIST_IDS.map((id) => (
+              <button key={id} className={quiet} onClick={() => {
+                const add = snap.rows.filter((r) => shared.symbols.includes(r.symbol) && !(r.symbol in lists[id].items));
+                setLists({ ...lists, [id]: { ...lists[id], items: { ...lists[id].items, ...Object.fromEntries(add.map((r) => [r.symbol, listEntry(r, snap.meta.scanDate)])) } } });
+                setShared(null);
+                setListView(id);
+              }}>Add to {lists[id].name}</button>
+            ))}
+            <button onClick={() => setShared(null)} className={`${quiet} ml-auto`}>Close</button>
+          </div>
+        )}
+        <Toast note={note} close={() => setNoteLine(null)} />
+
+        {snap && (
+          <>
+            {tab === "table" && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Segment label="Columns" value={mode} onChange={setMode} options={[["tech", "Price and trend"], ["fund", "Company"]]} />
+                <Menu label="Choose numbers" wide><ColumnsMenu ctx={ctx} picked={picked[mode]} set={(k) => setPicked({ ...picked, [mode]: k })} reset={() => setPicked({ ...picked, [mode]: DEFAULT_COLS[mode] })} /></Menu>
+              </div>
+            )}
+            <div className={`transition-opacity ${late !== now ? "opacity-60" : ""}`}>
+              {waiting ? <p className="py-16 text-center text-muted">Loading all {snap.meta.total.toLocaleString()} stocks…</p>
+                : tab === "market" ? (
+                  <div className="space-y-8">
+                    {!!snap.meta.indices?.length && <IndexStrip indices={snap.meta.indices} />}
+                    {breadth.length > 0 && <Breadth points={breadth} cap={setup.cap} setCap={(cap) => setSetup({ ...setup, cap })} on={setup.on} toggle={toggleTile} />}
+                    <Sectors market={market} rows={rows} indices={snap.meta.indices} flow={snap.meta.sectorFlow} onPick={pickSector} />
+                  </div>
+                ) : tab === "map" ? (
+                  <>
+                    <MarketMap rows={rows} market={market} onOpen={setLook} onSector={(sector) => setSetup({ ...setup, sector: setup.sector === sector ? "" : sector })} />
+                    {picks && <section className="mt-6 border-t border-border pt-5"><h2 className="font-display text-2xl font-bold">{picks.name ?? ticker(picks.symbol)}</h2><StockDetail key={picks.symbol} r={picks} lists={lists} toggleList={toggleList} tf={tf} /></section>}
+                  </>
+                ) : tab === "charts" ? <ChartGrid rows={rows} tf={tf} setTf={(t) => setSetup({ ...setup, tf: t })} />
+                : tab === "table" ? table : answers}
+            </div>
+            <p className="pt-4 text-xs text-muted">
+              {`Scan of ${snap.meta.scanDate}, after the close: ${snap.meta.total.toLocaleString("en-IN")} stocks on ${MARKETS[market].universe}. `}
+              Prices, results dates and ratios from Yahoo Finance{market === "IN" ? "; fund holdings from NSE filings" : ""}. Strength is the return against the {MARKETS[market].bench} over 5, 20 and 50 days, ranked 1 to 99
+              across all stocks. Not investment advice.
+            </p>
+            <RulesPanel open={panel === "rules"} onClose={() => setPanel(null)} setup={setup} setSetup={setSetup} count={passing.length} market={market} focus={focus} />
+            {panel === "health" && <HealthPanel open onClose={() => setPanel(null)} rows={snap.rows} symbol={checking} setSymbol={setChecking} lists={lists} />}
+          </>
+        )}
+      </div>
     </main>
   );
 }
+const act = "py-1.5 text-left hover:underline underline-offset-4";
 
-/** The page's own shape while the first stocks are on their way. */
 function Loading() {
   return (
-    <div role="status" aria-label="Loading stocks" className="space-y-5">
-      <p className="late absolute px-3 py-2 text-sm text-muted">Taking longer than usual. Still trying…</p>
-      <div aria-hidden className="space-y-5">
-        <div className="bone rounded border border-border h-10 max-sm:hidden sm:h-[4.7rem] lg:h-[2.35rem]" />
-        <div className="max-sm:hidden sm:grid sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 sm:gap-3 sm:pt-[2.75rem]">{Array.from({ length: 7 }, (_, i) => <div key={i} className="bone rounded border border-border h-[7.4rem] max-sm:w-36" />)}</div>
-        <div className="space-y-px pt-44">{Array.from({ length: 10 }, (_, i) => <div key={i} className="bone rounded-sm h-14" style={{ animationDelay: `${i * 80}ms` }} />)}</div>
-      </div>
+    <div role="status" aria-label="Loading stocks">
+      <p className="late absolute text-sm text-muted">Taking longer than usual. Still trying…</p>
+      <div aria-hidden className="space-y-px pt-7">{Array.from({ length: 10 }, (_, i) => <div key={i} className="bone h-[4.4rem] rounded-sm" style={{ animationDelay: `${i * 80}ms` }} />)}</div>
     </div>
   );
 }
@@ -393,7 +373,7 @@ function SetupsMenu({ saved, setSaved, setup, apply }: { saved: Record<string, S
   const [name, setName] = useState("");
   return (
     <div className="space-y-2 text-sm">
-      {Object.keys(saved).length === 0 && <p className="text-muted text-xs">Save the current filters under a name and rerun them on every day&apos;s scan.</p>}
+      {Object.keys(saved).length === 0 && <p className="text-muted text-xs">Save this question under a name and ask it again any evening.</p>}
       {Object.entries(saved).map(([n, s]) => (
         <div key={n} className="flex items-center gap-2">
           <button onClick={() => apply(s)} className="flex-1 text-left truncate hover:text-brand">{n}</button>
@@ -402,8 +382,8 @@ function SetupsMenu({ saved, setSaved, setup, apply }: { saved: Record<string, S
         </div>
       ))}
       <form className="flex gap-2 pt-2 border-t border-border" onSubmit={(e) => { e.preventDefault(); if (name.trim()) setSaved({ ...saved, [name.trim()]: setup }); setName(""); }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Name this setup" aria-label="Name this setup" className={`${field} flex-1 min-w-0`} />
-        <button className="bg-brand text-bg rounded px-3 font-medium disabled:opacity-50" disabled={!name.trim()}>Save</button>
+        <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Name this question" aria-label="Name this question" className={`${field} flex-1 min-w-0`} />
+        <button className="bg-paper text-bg rounded-full px-4 font-semibold disabled:opacity-40" disabled={!name.trim()}>Save</button>
       </form>
     </div>
   );

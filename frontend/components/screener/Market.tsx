@@ -18,11 +18,11 @@ const CARDS: { key: keyof BreadthBlock; label: string; unit: string; rule?: [str
 
 export function IndexStrip({ indices }: { indices: IndexRow[] }) {
   return (
-    <div className="swipe max-sm:gap-2 sm:grid sm:grid-cols-2 lg:grid-cols-4 sm:border border-border rounded sm:overflow-hidden text-sm">
+    <div className="grid grid-cols-2 gap-3 text-sm lg:grid-cols-4">
       {indices.slice(0, 4).map((x) => (
-        <div key={x.symbol} className="flex flex-wrap justify-between gap-x-3 px-3 py-2 bg-panel border-border max-sm:border max-sm:rounded sm:odd:border-r lg:border-r lg:last:border-r-0">
-          <span className="text-muted">{x.name}</span>
-          <span className="tabular-nums">{x.currentClose.toLocaleString("en-IN")} <span className={tone(x.chg1d)}>{pct(x.chg1d, 2)}%</span></span>
+        <div key={x.symbol} className="rounded border border-border bg-panel px-4 py-3">
+          <span className="block text-xs text-muted">{x.name}</span>
+          <span className="mt-0.5 block text-lg font-semibold tabular-nums">{x.currentClose.toLocaleString("en-IN")} <span className={`text-sm ${tone(x.chg1d)}`}>{pct(x.chg1d, 2)}%</span></span>
         </div>
       ))}
     </div>
@@ -51,9 +51,8 @@ function Spark({ values, at }: { values: (number | null | undefined)[]; at: numb
 }
 
 /** Share of the market in each state. Point at a line to read a day on every tile; press a tile to list its stocks. */
-export function Breadth({ points, cap, setCap, on, toggle, hide, narrow }: {
+export function Breadth({ points, cap, setCap, on, toggle }: {
   points: BreadthPoint[]; cap: Cap; setCap: (c: Cap) => void; on: Setup["on"]; toggle: (id: string, vals: Val[]) => void;
-  hide: () => void; narrow: boolean;
 }) {
   const [at, setAt] = useState<number | null>(null);
   const caps = CAPS.filter((c) => c === "all" || points[points.length - 1][c]);
@@ -65,12 +64,11 @@ export function Breadth({ points, cap, setCap, on, toggle, hide, narrow }: {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="text-xs text-muted">Market health · <span className={at == null ? "" : "text-paper"}>{day(then.date)}</span></div>
-        <button onClick={hide} aria-expanded className="text-xs text-muted hover:text-brand py-1.5 max-sm:ml-auto">Hide</button>
-        <div className="sm:ml-auto max-w-full">
+                <div className="sm:ml-auto max-w-full">
           <Segment label="Company size" value={cap} onChange={setCap} options={caps.map((c) => [c, c === "all" ? "All" : c] as const)} />
         </div>
       </div>
-      <div className={`swipe max-sm:gap-2 sm:grid sm:grid-cols-3 sm:gap-3 ${narrow ? "lg:grid-cols-4" : "lg:grid-cols-4 xl:grid-cols-7"}`} onPointerLeave={() => setAt(null)}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7" onPointerLeave={() => setAt(null)}>
         {cards.map(({ key, label, unit, rule }) => {
           const v = then[key] as number | null;
           const d = at == null && v != null && weekAgo[key] != null ? v - (weekAgo[key] as number) : null;
@@ -83,7 +81,7 @@ export function Breadth({ points, cap, setCap, on, toggle, hide, narrow }: {
                 const b = e.currentTarget.getBoundingClientRect();
                 setAt(Math.max(0, Math.min(series.length - 1, Math.round(((e.clientX - b.left - 12) / (b.width - 24)) * (series.length - 1)))));
               }}
-              className={`flex flex-col items-stretch text-left max-sm:w-36 bg-panel border rounded p-3 transition-colors ${active ? "border-brand" : "border-border"} ${rule ? "hover:border-brand/60 active:bg-bg" : ""}`}>
+              className={`flex flex-col items-stretch text-left bg-panel border rounded p-3 transition-colors ${active ? "border-brand" : "border-border"} ${rule ? "hover:border-brand/60 active:bg-bg" : ""}`}>
               <div className={`text-xs ${active ? "text-brand" : "text-muted"}`}>{label}{active && " ✓"}</div>
               <div className="flex items-baseline gap-2 mt-1">
                 <div className="text-xl font-semibold tabular-nums">{v == null ? "—" : `${v}${unit}`}</div>

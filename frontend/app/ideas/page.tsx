@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import PageHead from "@/components/PageHead";
 import { Segment } from "@/components/screener/ui";
 import { useStored } from "@/lib/lists";
 import { num, ticker, type MarketId } from "@/lib/market";
@@ -77,26 +78,14 @@ export default function IdeasPage() {
   }
 
   return (
-    <main className="max-w-5xl mx-auto px-4 py-8 space-y-6">
-      <header className="flex flex-wrap items-end gap-4">
-        <div className="max-w-2xl">
-          <h1 className="font-display text-3xl font-bold tracking-tight">Idea engine</h1>
-          <p className="text-sm text-muted">
-            The strongest setups in the latest scan. The AI can read each one&apos;s fundamentals and news, then rank them.
-          </p>
-        </div>
-        <div className={`sm:ml-auto shrink-0 ${running ? "pointer-events-none opacity-50" : ""}`}>
+    <main>
+      <PageHead title="The strongest setups tonight." wide="max-w-5xl" aside={
+        <div className={`flex flex-wrap items-center gap-4 ${running ? "pointer-events-none opacity-60" : ""}`}>
           <Segment label="Market" value={market} onChange={setMarket} options={[["IN", "India"], ["US", "US"]]} />
+          <button onClick={run} disabled={running} className="h-11 rounded-full bg-paper px-6 font-semibold text-bg">{running ? "Reading 8 stocks…" : ideas ? "Rank again" : "Rank with AI"}</button>
         </div>
-        <button
-          onClick={run}
-          disabled={running}
-          className="shrink-0 whitespace-nowrap bg-brand text-bg font-semibold px-4 py-2 rounded-full text-sm hover:bg-paper transition-colors disabled:opacity-50"
-        >
-          {running ? "Reading 8 stocks…" : ideas ? "Rank again" : "Rank with AI"}
-        </button>
-      </header>
-
+      }>Straight from the latest scan. The AI can read each company&apos;s financials and news, then rank them.</PageHead>
+      <div className="mx-auto max-w-5xl space-y-6 px-5 pb-16 pt-6">
       {error && <div role="alert" className="bg-panel border border-border rounded p-4 text-sm">{error} <span className="text-muted">The shortlist below comes from the scan and still holds.</span></div>}
 
       {ideas && (
@@ -143,19 +132,19 @@ export default function IdeasPage() {
         </div>
       )}
       {!failed && (
-        <section className="bg-panel border border-border rounded p-4 overflow-x-auto" aria-busy={!cands.length}>
+        <section className="bg-panel border border-border rounded p-4" aria-busy={!cands.length}>
           <div className="text-xs text-muted mb-3">
             Shortlist from the scan of {scanDate || "…"}. Setup score is out of 100: trend, strength against the index, buying and breakouts.
           </div>
-          <table className="w-full min-w-[34rem] text-sm tabular-nums">
+          <table className="w-full text-sm tabular-nums">
             <thead className="text-xs text-muted text-right">
               <tr>
                 <th className="text-left font-normal py-1">Stock</th>
-                <th className="text-left font-normal">Sector</th>
+                <th className="text-left font-normal max-sm:hidden">Sector</th>
                 <th className="font-normal">Close</th>
                 <th className="font-normal">1D %</th>
-                <th className="font-normal">RS</th>
-                <th className="font-normal">Stage 2</th>
+                <th className="font-normal max-sm:hidden">Strength</th>
+                <th className="font-normal max-sm:hidden">Uptrend rules</th>
                 <th className="font-normal">Setup score</th>
               </tr>
             </thead>
@@ -173,14 +162,14 @@ export default function IdeasPage() {
                     </Link>
                     {c.breakoutPass && <span className="ml-2 text-xs text-accent">breakout</span>}
                   </td>
-                  <td className="text-left text-muted">{c.sector}</td>
+                  <td className="text-left text-muted max-sm:hidden">{c.sector}</td>
                   <td>{num(c.symbol, c.currentClose)}</td>
                   <td className={(c.chg1d ?? 0) >= 0 ? "text-accent" : "text-danger"}>{c.chg1d?.toFixed(2) ?? "—"}</td>
-                  <td>{c.rsRankScore ?? "—"}</td>
-                  <td>{c.stage2Score}/7</td>
+                  <td className="max-sm:hidden">{c.rsRankScore ?? "—"}</td>
+                  <td className="max-sm:hidden">{c.stage2Score}/7</td>
                   <td>
                     <span className="inline-flex items-center gap-2 font-medium">
-                      <span aria-hidden className="w-16 h-1.5 rounded-full bg-border overflow-hidden"><span className="block h-full bg-brand rounded-full" style={{ width: `${c.score}%` }} /></span>
+                      <span aria-hidden className="max-sm:hidden w-16 h-1.5 rounded-full bg-border overflow-hidden"><span className="block h-full bg-brand rounded-full" style={{ width: `${c.score}%` }} /></span>
                       {c.score}
                     </span>
                   </td>
@@ -191,6 +180,7 @@ export default function IdeasPage() {
           </table>
         </section>
       )}
+      </div>
     </main>
   );
 }

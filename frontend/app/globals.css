@@ -2,50 +2,62 @@
 @tailwind components;
 @tailwind utilities;
 
-/* RGB triplets, so Tailwind can apply opacity. c1-c4 are the line colours on charts,
-   checked for colour-blind separation on each theme's panel colour. */
+/* RGB triplets, so Tailwind can apply opacity. Why these colours: butter yellow is the most cheerful paper to read on and
+   no other market site uses it; blue ink reads as competence. Losses are rust and grey-blue, never red, because red makes
+   people gloomier about what comes next. Teal against rust also survives red-green colour blindness.
+   c1-c4 are the chart lines, checked for colour-blind separation on each theme's panel colour. */
 :root {
   color-scheme: dark;
-  --bg: 20 19 38;
-  --panel: 29 28 52;
-  --border: 50 48 80;
-  --paper: 238 236 244;
-  --muted: 156 152 180;
-  --brand: 245 179 53;
-  --accent: 104 203 146;
-  --danger: 242 138 116;
-  --c1: 57 135 229;
-  --c2: 217 89 38;
-  --c3: 25 158 112;
+  --bg: 13 26 54;
+  --panel: 21 37 72;
+  --border: 44 62 106;
+  --paper: 246 240 218;
+  --muted: 163 175 204;
+  --ask: 21 37 72;
+  --ask-line: 44 62 106;
+  --brand: 251 221 124;
+  --accent: 79 195 161;
+  --danger: 238 154 95;
+  --c1: 76 141 240;
+  --c2: 217 102 46;
+  --c3: 31 163 127;
   --c4: 201 133 0;
 }
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: 244 243 249;
-  --panel: 255 255 255;
-  --border: 216 213 228;
-  --paper: 23 22 43;
-  --muted: 98 94 122;
-  --brand: 155 90 0;
-  --accent: 14 116 78;
-  --danger: 184 54 38;
-  --c1: 42 120 214;
-  --c2: 235 104 52;
-  --c3: 27 175 122;
-  --c4: 237 161 0;
+  --bg: 255 244 207;
+  --panel: 255 251 233;
+  --border: 230 212 150;
+  --paper: 18 38 77;
+  --muted: 80 91 120;
+  --ask: 251 221 124;
+  --ask-line: 222 186 76;
+  --brand: 31 79 184;
+  --accent: 11 122 94;
+  --danger: 168 71 10;
+  --c1: 37 99 201;
+  --c2: 196 80 27;
+  --c3: 14 138 106;
+  --c4: 168 118 0;
 }
 
-/* Tonight. The list you are reading colours the whole page, menu included: marigold for breakouts, leaf for new
-   uptrends, clay for lost ones, dusk blue for your own stocks. Ink stays ink, and the same in both themes. */
-:root:has([data-mood]) {
-  color-scheme: light;
-  --paper: 23 22 43;
-  --brand: 23 22 43;
-}
-:root:has([data-mood="out"]) { --bg: 245 179 53; --panel: 254 219 142; --border: 208 145 28; --muted: 78 58 30; }
-:root:has([data-mood="up"]) { --bg: 134 201 158; --panel: 188 230 201; --border: 92 164 119; --muted: 32 68 54; }
-:root:has([data-mood="down"]) { --bg: 233 157 136; --panel: 248 203 189; --border: 199 118 96; --muted: 88 40 34; }
-:root:has([data-mood="mine"]) { --bg: 164 177 238; --panel: 205 213 250; --border: 122 136 206; --muted: 46 50 98; }
+/* On the stronger yellow the small coloured numbers need more depth to stay readable. */
+:root[data-theme="light"] .bg-ask { --accent: 5 92 70; --danger: 140 54 4; --muted: 79 74 51; }
+
+/* The page takes the colour of what it shows, menu included. Butter: breakouts, and the screener's question. Mint: new
+   uptrends. Cool grey-blue: lost ones. Cobalt: your own stocks. At night the page stays dark and the ink takes the colour.
+   lib/poster.ts repeats the light values. */
+:root[data-theme="light"]:has([data-mood]) { --brand: 18 38 77; }
+:root[data-theme="light"]:has([data-mood="out"]) { --bg: 251 221 124; --panel: 255 241 190; --border: 222 186 76; --muted: 79 74 51; }
+:root[data-theme="light"]:has([data-mood="up"]) { --bg: 185 226 210; --panel: 220 243 233; --border: 140 192 172; --muted: 40 76 76; }
+:root[data-theme="light"]:has([data-mood="down"]) { --bg: 201 210 227; --panel: 228 234 245; --border: 160 173 199; --muted: 62 74 104; }
+:root[data-theme="light"]:has([data-mood="mine"]) { --bg: 31 79 184; --panel: 62 109 214; --border: 92 134 226; --paper: 255 244 207; --muted: 214 222 243; --brand: 251 221 124; }
+:root:not([data-theme="light"]):has([data-mood]) { --panel: 34 53 98; }
+:root:not([data-theme="light"]):has([data-mood="out"]) { --paper: 251 221 124; --brand: 251 221 124; }
+:root:not([data-theme="light"]):has([data-mood="up"]) { --paper: 171 228 206; --brand: 171 228 206; }
+:root:not([data-theme="light"]):has([data-mood="down"]) { --paper: 201 210 227; --brand: 201 210 227; }
+:root:not([data-theme="light"]):has([data-mood="mine"]) { --paper: 160 187 255; --brand: 160 187 255; }
+body:has(header.bg-ask) nav[aria-label="Main"] { background: rgb(var(--ask)); border-color: transparent; }
 body:has([data-mood]), body:has([data-mood]) nav { transition: background-color 450ms ease; }
 
 /* A drawing appears from left to right, the way it happened. */

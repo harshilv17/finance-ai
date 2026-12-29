@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import PageHead from "@/components/PageHead";
 import CandleChart, { CHART_EMAS, EMA_TOKEN, type ChartEma } from "@/components/CandleChart";
 import Research from "@/components/Research";
 import { Segment, field } from "@/components/screener/ui";
@@ -11,11 +11,14 @@ import { MARKETS, marketOf, price, ticker } from "@/lib/market";
 import type { NetError } from "@/lib/net";
 import { fetchTechnicals, type FullRow } from "@/lib/screener";
 
+/** The scan's view of the stock in one sentence of facts. */
+const sum = (r: FullRow) => [`Passes ${r.stage2Score} of 7 uptrend rules`, r.rsRankScore != null && `strength ${r.rsRankScore.toFixed(0)} of 99`, r.w52HighDist != null && (r.w52HighDist > -0.05 ? "at its high for the year" : `${(-r.w52HighDist).toFixed(0)}% below its high for the year`)].filter(Boolean).join(", ") + ".";
+
 const chg = (v: number | null, label: string) =>
   v == null ? null : (
     <span className={v >= 0 ? "text-accent" : "text-danger"}>
       {v >= 0 ? "+" : ""}
-      {v.toFixed(2)}% <span className="text-muted">{label}</span>
+      {v.toFixed(2)}% <span className="font-normal text-muted">{label}</span>
     </span>
   );
 
@@ -44,43 +47,28 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
   };
 
   return (
-    <main className="max-w-7xl mx-auto px-4 py-8 space-y-6">
-      <Link href="/screener" className="text-sm text-muted hover:text-brand">
-        ← Screener
-      </Link>
-
-      <header className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">{row?.name ?? ticker(symbol)}</h1>
-          <div className="text-sm text-muted">
-            {ticker(symbol)} · {row?.exch ?? MARKETS[marketOf(symbol)].universe}{row ? ` · ${row.sector ?? "No sector"} · ${row.marketCap ?? "—"} cap` : ""}
-          </div>
+    <main>
+      <PageHead title={row?.name ?? ticker(symbol)} aside={row && (
+        <div className="tabular-nums sm:text-right">
+          <div className="font-display text-[clamp(2.1rem,8vw,3.6rem)] font-extrabold leading-none tracking-[-0.035em]">{price(symbol, row.currentClose)}</div>
+          <div className="mt-3 flex gap-4 text-[17px] font-semibold sm:justify-end">{chg(row.chg1d, "today")}{chg(row.chg1m, "in a month")}</div>
         </div>
-        {row && (
-          <div className="ml-auto text-right">
-            <div className="text-3xl font-bold tabular-nums">{price(symbol, row.currentClose)}</div>
-            <div className="text-sm flex gap-3 justify-end">
-              {chg(row.chg1d, "1D")}
-              {chg(row.chg1m, "1M")}
-            </div>
+      )} below={row && (
+          <div className="flex flex-wrap items-center gap-2">
+            {LIST_IDS.map((id) => {
+              const on = symbol in lists[id].items;
+              return <button key={id} aria-pressed={on} onClick={() => toggleList(id)} className={`h-10 max-w-[12rem] truncate rounded-full border-2 border-paper px-4 text-sm font-semibold ${on ? "bg-paper text-bg" : "hover:bg-panel"}`}>{on ? "In" : "Add to"} {lists[id].name}</button>;
+            })}
           </div>
-        )}
-      </header>
-
+      )}>
+        <p>{ticker(symbol)}, {row?.exch ?? MARKETS[marketOf(symbol)].universe}{row?.sector ? `, ${row.sector}` : ""}</p>
+        {row && <p className="mt-1">{sum(row)}</p>}
+      </PageHead>
+      <div className="mx-auto max-w-[1400px] space-y-6 px-5 pb-16 pt-6">
       {row && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {LIST_IDS.map((id) => {
-            const on = symbol in lists[id].items;
-            return (
-              <button key={id} aria-pressed={on} onClick={() => toggleList(id)} className={`border rounded px-3 py-1.5 ${on ? "border-brand text-brand bg-brand/10" : "border-border text-muted hover:text-paper"}`}>
-                {on ? "★" : "☆"} {lists[id].name}
-              </button>
-            );
-          })}
-          <input key={notes[symbol] ?? ""} defaultValue={notes[symbol] ?? ""} maxLength={500} placeholder="Your note on this stock" aria-label={`Note on ${symbol}`}
-            onBlur={(e) => setNotes(Object.fromEntries(Object.entries({ ...notes, [symbol]: e.target.value.trim() }).filter(([, t]) => t)))}
-            className={`${field} flex-1 min-w-[14rem]`} />
-        </div>
+        <input key={notes[symbol] ?? ""} defaultValue={notes[symbol] ?? ""} maxLength={500} placeholder="Your note on this stock" aria-label={`Note on ${symbol}`}
+          onBlur={(e) => setNotes(Object.fromEntries(Object.entries({ ...notes, [symbol]: e.target.value.trim() }).filter(([, t]) => t)))}
+          className={`${field} h-11 w-full`} />
       )}
 
       {err && (
@@ -115,6 +103,7 @@ export default function StockView({ symbol, initial }: { symbol: string; initial
             <Research key={String(auto)} symbol={symbol} autoStart={auto} />
           </div>
         </aside>
+      </div>
       </div>
     </main>
   );

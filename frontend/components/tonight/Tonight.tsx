@@ -1,13 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import Drawing from "./Drawing";
-import { LIST_IDS, NO_LISTS, useStored, type Lists } from "@/lib/lists";
+import { LIST_IDS, NO_LISTS, toggleWatch, useStored, type Lists } from "@/lib/lists";
 import { MARKETS, marketOf, price, ticker, type MarketId } from "@/lib/market";
 import type { NetError } from "@/lib/net";
-import { savePoster } from "@/lib/poster";
 import { SAY, fetchTonight, sayDay, type Change, type ListKey, type TonightData } from "@/lib/tonight";
+
+const Snapshot = dynamic(() => import("./Snapshot")); // loaded when first opened
 
 type Tab = ListKey | "mine";
 const KEYS: ListKey[] = ["out", "up", "down"];
@@ -20,6 +22,7 @@ export default function Tonight() {
   const [tries, setTries] = useState(0);
   const [tab, setTab] = useState<Tab>("out");
   const [all, setAll] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [lists, setLists] = useStored<Lists>("fa:lists", NO_LISTS);
   const top = useRef<HTMLDivElement>(null);
 
@@ -49,17 +52,7 @@ export default function Tonight() {
     const y = top.current?.getBoundingClientRect().top ?? 0;
     if (y > innerHeight * 0.75 || y < 0) top.current?.scrollIntoView({ block: "start", behavior: "smooth" });
   };
-  const watch = (c: Change) => {
-    const on = LIST_IDS.filter((id) => c.symbol in lists[id].items);
-    const next = { ...lists };
-    for (const id of on.length ? on : (["A"] as const)) {
-      const items = { ...lists[id].items };
-      if (on.length) delete items[c.symbol];
-      else items[c.symbol] = { at: data!.scanDate, px: c.close };
-      next[id] = { ...lists[id], items };
-    }
-    setLists(next);
-  };
+  const watch = (c: Change) => setLists(toggleWatch(lists, c.symbol, { at: data!.scanDate, px: c.close }));
 
   const line = (t: Tab, text: string, n: number) => (
     <button key={t} id={`tab-${t}`} aria-pressed={now === t} disabled={!n} onClick={() => pick(t)}
@@ -68,8 +61,8 @@ export default function Tonight() {
     </button>
   );
 
-  const save = data && now !== "mine" && data.counts[now] > 0 && (
-    <button onClick={() => savePoster(data, now)} className="mt-3 py-1.5 text-sm font-semibold underline decoration-2 underline-offset-4">Save as a picture to share</button>
+  const save = data && KEYS.some((k) => data.counts[k]) && (
+    <button onClick={() => setSharing(true)} className="mt-4 h-11 rounded-full bg-paper px-6 font-semibold text-bg">Share tonight&apos;s snapshot</button>
   );
 
   return (
@@ -120,6 +113,7 @@ export default function Tonight() {
           {data && <Foot market={market} />}
         </section>
       </div>
+      {sharing && data && <Snapshot data={data} start={data.trends ? "all" : "out"} onClose={() => setSharing(false)} />}
     </main>
   );
 }

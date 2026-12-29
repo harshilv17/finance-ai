@@ -45,7 +45,7 @@ export default function StockSearch({ onPick, button, autoFocus, children }: {
           aria-label="Stock symbol or company name" placeholder="Symbol or company" autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="go"
           className="flex-1 min-w-0 bg-transparent px-3 sm:px-4 py-2 text-base sm:text-lg placeholder:text-muted/70"
         />
-        {button && <button className="shrink-0 whitespace-nowrap rounded-xl bg-brand text-bg font-semibold px-4 sm:px-6 hover:bg-paper transition-colors">{button}</button>}
+        {button && <button className="shrink-0 whitespace-nowrap rounded-xl bg-paper text-bg font-semibold px-4 sm:px-6 hover:opacity-85 transition-opacity">{button}</button>}
       </div>
       {q.trim() ? (
         <ul id={id} role="listbox" aria-label="Matching stocks" className={`mt-2 w-full rounded-2xl border border-border bg-panel p-2 ${children ? "" : "absolute z-10 shadow-2xl"}`}>

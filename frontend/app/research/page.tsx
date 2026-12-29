@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
+import PageHead from "@/components/PageHead";
 import StockSearch from "@/components/StockSearch";
 import { fmtPct, useSummary } from "@/components/landing/data";
 import { useStored } from "@/lib/lists";
@@ -31,12 +32,12 @@ export default function ResearchPage() {
   );
 
   return (
-    <main className="max-w-3xl mx-auto px-5 py-10 sm:py-16">
-      <h1 className="font-display text-4xl md:text-5xl font-bold tracking-tight">AI research</h1>
-      <p className="mt-3 text-lg text-muted">
-        Pick any Indian or US stock. The agent reads its financials, peers, technicals and news, then writes a report you can
-        act on. It takes about 30 seconds.
-      </p>
+    <main>
+      <PageHead title="Read up on any stock." wide="max-w-3xl">
+        Pick any Indian or US stock. The AI reads its financials, peers, trend and news, then writes a plain report. It takes about
+        a minute.
+      </PageHead>
+      <div className="mx-auto max-w-3xl px-5 pb-16">
       <div className="mt-8"><StockSearch autoFocus button="Write report" onPick={open} /></div>
 
       {/* Always takes its place, so nothing below moves when the list arrives. */}
@@ -71,6 +72,7 @@ export default function ResearchPage() {
           Want ideas instead of one stock? Try the <Link href="/ideas" className="text-brand hover:underline">idea engine</Link>.
         </p>
       </section>
+      </div>
     </main>
   );
 }

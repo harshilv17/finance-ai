@@ -52,7 +52,7 @@ export default function Hero({ data, missing }: { data: Summary | null; missing:
             style={{ animationDelay: "0.4s" }}
             className="enter mt-10 flex flex-wrap gap-4"
           >
-            <Link href="/screener" className="inline-flex items-center gap-2 rounded-full bg-brand text-bg font-semibold px-6 py-3 hover:bg-paper transition-colors">
+            <Link href="/screener" className="inline-flex items-center gap-2 rounded-full bg-paper text-bg font-semibold px-6 py-3 hover:opacity-85 transition-opacity">
               Open screener <span aria-hidden>→</span>
             </Link>
             <Link href="/research" className="inline-flex items-center rounded-full border border-border px-6 py-3 hover:border-brand hover:text-brand transition-colors">

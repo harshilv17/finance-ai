@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { MARKETS, ticker, type MarketId } from "@/lib/market";
 import { fetchIndexHistory, type IndexHistory, type IndexRow, type Row, type SectorFlow } from "@/lib/screener";
+import { useFit } from "./fit";
 import { EmaChips, RsHistory, Segment, crossText, pct, tone } from "./ui";
 
 const TABS = [["rank", "Ranking"], ["indices", "Indices"], ["net", "Buying vs selling"], ["rel", "Turnover"], ["funds", "Fund holdings"], ["rs", "Strength"]] as const;
@@ -28,7 +29,7 @@ export default function Sectors({ market, rows, indices, flow, onPick }: {
   const wait = <p className="p-6 text-center text-muted border border-border rounded">This arrives with the next daily scan.</p>;
   return (
     <div className="space-y-3">
-      <div className="overflow-x-auto"><div className="w-max"><Segment label="Sector view" value={tab} onChange={setTab} options={TABS.filter(([t]) => t !== "funds" || market === "IN")} /></div></div>
+      <Segment label="Sector view" value={tab} onChange={setTab} options={TABS.filter(([t]) => t !== "funds" || market === "IN")} />
       {tab === "rank" && <Ranking market={market} groups={groups} flow={flow} onPick={onPick} />}
       {tab === "indices" && (indices?.length ? <Indices key={market} market={market} rows={indices} /> : wait)}
       {tab === "net" && (flow ? <Heat flow={flow} field="net" onPick={onPick} /> : wait)}
@@ -47,15 +48,17 @@ function Table({ head, rows, start, onPick }: { head: [string, string?][]; rows:
     const x = a.cells[sort.i].v, y = b.cells[sort.i].v;
     return x == null ? 1 : y == null ? -1 : (x < y ? -1 : x > y ? 1 : 0) * sort.dir;
   });
-  if (!rows.length) return <div className="p-6 text-center text-muted">No stocks match these filters.</div>;
+  const { box, start: from, end, pager } = useFit(head.map(([h]) => (/Leaders|Most/.test(h) ? 270 : 40 + h.length * 6.5)), [130, 240]);
+  if (!rows.length) return <div ref={box} className="p-6 text-center text-muted">No stocks match these filters.</div>;
   return (
-    <div className="overflow-x-auto border border-border rounded">
+    <div ref={box}>
+      {pager}
       <table className="w-full text-sm tabular-nums">
-        <thead className="bg-panel text-muted text-xs text-right">
+        <thead className="text-muted text-xs text-right">
           <tr>
-            <th className="px-3 py-2 text-left font-normal sticky left-0 bg-panel">Sector</th>
-            {head.map(([h, hint], i) => (
-              <th key={h} title={hint} className="px-3 py-2 font-normal whitespace-nowrap" aria-sort={sort.i === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+            <th className="py-2 pr-3 text-left font-normal">Sector</th>
+            {head.map(([h, hint], i) => i >= from && i < end && (
+              <th key={h} title={hint} className="px-1.5 py-2 font-normal whitespace-nowrap sm:px-3" aria-sort={sort.i === i ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                 <button className="hover:text-paper" onClick={() => setSort({ i, dir: sort.i === i ? -sort.dir : -1 })}>{h}{sort.i === i ? (sort.dir === 1 ? " ↑" : " ↓") : ""}</button>
               </th>
             ))}
@@ -64,8 +67,8 @@ function Table({ head, rows, start, onPick }: { head: [string, string?][]; rows:
         <tbody className="text-right">
           {sorted.map((r) => (
             <tr key={r.name} className="group border-t border-border hover:bg-panel">
-              <td className="px-3 py-2 text-left sticky left-0 bg-bg group-hover:bg-panel"><button onClick={() => onPick(r.name)} className="font-medium hover:text-brand text-left">{r.name}</button></td>
-              {r.cells.map((c, i) => <td key={i} className={`px-3 py-2 whitespace-nowrap ${c.cls ?? ""}`}>{c.show ?? c.v ?? "—"}</td>)}
+              <td className="py-2 pr-3 text-left"><button onClick={() => onPick(r.name)} className="font-medium hover:text-brand text-left">{r.name}</button></td>
+              {r.cells.map((c, i) => i >= from && i < end && <td key={i} className={`px-1.5 py-2 sm:px-3 ${typeof c.v === "string" ? "" : "whitespace-nowrap"} ${c.cls ?? ""}`}>{c.show ?? c.v ?? "—"}</td>)}
             </tr>
           ))}
         </tbody>
@@ -128,17 +131,20 @@ const HEAT = {
 };
 /** Sector by date. Colour runs out from a neutral middle and every cell prints its value, so it reads without colour. */
 function Heat({ flow, field, onPick }: { flow: SectorFlow; field: "net" | "rel"; onPick: (s: string) => void }) {
-  const h = HEAT[field], days = flow.dates.map((_, i) => flow.dates.length - 1 - i);
+  const h = HEAT[field], every = flow.dates.map((_, i) => flow.dates.length - 1 - i);
+  const { box, start, end, pager } = useFit(every.map(() => 56), [190, 260], "days");
+  const days = every.slice(start, end);
   const five = (s: string) => avg(flow.sectors[s][field].slice(-5));
   const order = Object.keys(flow.sectors).sort((a, b) => (five(b) ?? -9) - (five(a) ?? -9));
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted">{h.title} Sorted by the last 5 sessions.</p>
-      <div className="overflow-x-auto border border-border rounded">
+      <div ref={box}>
+        {pager}
         <table className="w-full text-xs tabular-nums border-separate border-spacing-0.5">
           <thead className="text-muted">
             <tr>
-              <th className="text-left font-normal px-2 py-1.5 sticky left-0 bg-bg">Sector</th><th className="font-normal px-2">5-day</th>
+              <th className="text-left font-normal pr-2 py-1.5">Sector</th><th className="font-normal px-2">5-day</th>
               {days.map((i) => <th key={i} className="font-normal px-1 whitespace-nowrap">{flow.dates[i].slice(8)}/{flow.dates[i].slice(5, 7)}</th>)}
             </tr>
           </thead>
@@ -155,7 +161,7 @@ function Heat({ flow, field, onPick }: { flow: SectorFlow; field: "net" | "rel";
               };
               return (
                 <tr key={s}>
-                  <th scope="row" className="text-left font-medium px-2 whitespace-nowrap sticky left-0 bg-bg"><button onClick={() => onPick(s)} className="hover:text-brand">{s}</button></th>
+                  <th scope="row" className="text-left font-medium pr-2 leading-tight"><button onClick={() => onPick(s)} className="text-left hover:text-brand">{s}</button></th>
                   {cell(five(s), "5", "last 5 sessions")}
                   {days.map((i) => cell(flow.sectors[s][field][i], i, flow.dates[i]))}
                 </tr>
@@ -197,6 +203,14 @@ function Strength({ groups, onPick }: { groups: Groups; onPick: (s: string) => v
 }
 
 const SLOTS = ["c1", "c2", "c3", "c4"];
+const coloured = (v: number | null | undefined, d = 1) => <span className={tone(v)}>{pct(v, d)}</span>;
+const COLS: [string, number, (r: IndexRow) => React.ReactNode][] = [
+  ["Close", 96, (r) => r.currentClose.toLocaleString("en-IN")], ["1D %", 72, (r) => coloured(r.chg1d, 2)], ["1W %", 72, (r) => coloured(r.chg1w)], ["1M %", 72, (r) => coloured(r.chg1m)],
+  ["From high %", 100, (r) => r.w52HighDist?.toFixed(1) ?? "—"], ["RSI", 60, (r) => <span className={r.rsiAboveMa ? "text-accent" : "text-muted"}>{r.rsi?.toFixed(0) ?? "—"}</span>],
+  ["EMAs", 140, (r) => <EmaChips r={r} tf="D" />], ["10×20", 76, (r) => <span className={tone(r.crosses?.["10x20"])}>{crossText(r.crosses?.["10x20"] ?? null)}</span>],
+  ["D-pivot", 80, (r) => r.dailyZone], ["W-pivot", 80, (r) => r.weeklyZone], ["Strength before and now", 190, (r) => <span className="text-muted"><RsHistory h={r.rsHist} /></span>],
+];
+
 function Indices({ market, rows }: { market: MarketId; rows: IndexRow[] }) {
   // A slot is a colour. Removing an index empties its slot, so the others keep their colours.
   const [picked, setPicked] = useState<(string | null)[]>(() => [...rows.slice(0, 4).map((r) => r.symbol), null, null, null, null].slice(0, 4));
@@ -224,6 +238,7 @@ function Indices({ market, rows }: { market: MarketId; rows: IndexRow[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hist, picked]);
   const full = !picked.includes(null);
+  const { box, start, end, pager } = useFit(COLS.map(([, w]) => w), [150, 260]);
   const name = new Map(rows.map((r) => [r.symbol, r.name]));
   return (
     <div className="space-y-4">
@@ -251,29 +266,23 @@ function Indices({ market, rows }: { market: MarketId; rows: IndexRow[] }) {
           </ResponsiveContainer>
         </div>
       </section>
-      <div className="overflow-x-auto border border-border rounded">
+      <div ref={box}>
+        {pager}
         <table className="w-full text-sm tabular-nums">
-          <thead className="bg-panel text-muted text-xs text-right">
-            <tr><th className="px-3 py-2 text-left font-normal">Index</th>{["Close", "1D %", "1W %", "1M %", "52wH %", "RSI"].map((h) => <th key={h} className="px-3 font-normal">{h}</th>)}<th className="px-3 font-normal text-left">EMAs</th><th className="px-3 font-normal">10×20</th><th className="px-3 font-normal text-left">D-pivot</th><th className="px-3 font-normal text-left">W-pivot</th><th className="px-3 font-normal text-left" title="Rank among these indices, 30, 15 and 5 sessions ago, then today">RS history</th></tr>
+          <thead className="text-muted text-xs text-right">
+            <tr><th className="py-2 pr-3 text-left font-normal">Index</th>{COLS.slice(start, end).map(([h]) => <th key={h} className="px-1.5 font-normal whitespace-nowrap sm:px-3">{h}</th>)}</tr>
           </thead>
           <tbody className="text-right">
             {[...rows].sort((a, b) => (b.rsRankScore ?? 0) - (a.rsRankScore ?? 0)).map((r) => {
               const on = picked.includes(r.symbol);
               return (
                 <tr key={r.symbol} className="border-t border-border hover:bg-panel">
-                  <td className="px-3 py-2 text-left">
-                    <label className={`flex items-center gap-2 whitespace-nowrap ${!on && full ? "text-muted" : "cursor-pointer"}`}>
+                  <td className="py-2 pr-3 text-left">
+                    <label className={`flex items-center gap-2 ${!on && full ? "text-muted" : "cursor-pointer"}`}>
                       <input type="checkbox" checked={on} disabled={!on && full} onChange={() => toggle(r.symbol)} aria-label={`Show ${r.name} on the chart`} />{r.name}
                     </label>
                   </td>
-                  <td className="px-3">{r.currentClose.toLocaleString("en-IN")}</td>
-                  {([r.chg1d, r.chg1w, r.chg1m] as const).map((v, i) => <td key={i} className={`px-3 ${tone(v)}`}>{pct(v, i ? 1 : 2)}</td>)}
-                  <td className="px-3">{r.w52HighDist?.toFixed(1) ?? "—"}</td>
-                  <td className={`px-3 ${r.rsiAboveMa ? "text-accent" : "text-muted"}`}>{r.rsi?.toFixed(0) ?? "—"}</td>
-                  <td className="px-3 text-left"><EmaChips r={r} tf="D" /></td>
-                  <td className={`px-3 whitespace-nowrap ${tone(r.crosses?.["10x20"])}`}>{crossText(r.crosses?.["10x20"] ?? null)}</td>
-                  <td className="px-3 text-left">{r.dailyZone}</td><td className="px-3 text-left">{r.weeklyZone}</td>
-                  <td className="px-3 text-left text-muted whitespace-nowrap"><RsHistory h={r.rsHist} /></td>
+                  {COLS.slice(start, end).map(([h, , cell]) => <td key={h} className="px-1.5 whitespace-nowrap sm:px-3">{cell(r)}</td>)}
                 </tr>
               );
             })}
