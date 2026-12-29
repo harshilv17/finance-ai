@@ -107,12 +107,14 @@ createdb finance_ai
 
 # frontend
 cd frontend && bun install && bun run dev   # http://localhost:3000
-bun lib/rules.check.ts                       # filter rules, share links and CSV parsing
+bun run test                                 # types, filter rules, share links and CSV parsing
+bun run check:browser                        # the running site in Chrome, 110 checks
 ```
 
 `python -m app.scheduler` runs each market's scan after its close, forever. To host everything on one server see
 [deploy/README.md](deploy/README.md). `UNIVERSE=core` limits India to the 750 stocks of the Nifty Total Market, which
 is what fits a free database: all of both markets needs about 1.5 GB.
+`DATABASE_URL=... python -m tests.market IN` fills an **empty** database with a made-up market in 20 seconds.
 You can also trigger a scan from the **Run scan** button.
 Config: `GROQ_API_KEY`, `GROQ_MODEL` (default `llama-3.3-70b-versatile`), `DATABASE_URL`
 (default `postgresql:///finance_ai`), `REDIS_URL` (default `redis://localhost:6379/0`).
