@@ -22,6 +22,7 @@ from groq import APIError, AsyncGroq, RateLimitError
 
 from app.research.tools import SCHEMAS, TOOLS
 
+MODEL = "openai/gpt-oss-120b"  # unless GROQ_MODEL is set. Groq shuts models down: console.groq.com/docs/deprecations
 NO_AI = "The AI writer is not switched on for this site yet."  # GROQ_API_KEY is not set
 AI_LIMITS = {"timeout": 45, "max_retries": 1}  # seconds per attempt, for the Groq client
 TOOL_LIMIT = 25  # seconds for one data source; the report is written without a source that is slower
@@ -100,7 +101,7 @@ async def research(symbol: str) -> AsyncIterator[dict]:
         yield {"type": "error", "message": BUSY}
         return
     client = AsyncGroq(api_key=key, **AI_LIMITS)
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.getenv("GROQ_MODEL", MODEL)
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Research {symbol} ({'US' if symbol.endswith('.US') else 'BSE' if symbol.endswith('.BO') else 'NSE'})."},
@@ -119,7 +120,10 @@ async def research(symbol: str) -> AsyncIterator[dict]:
         Rest.note(ok=True)
         msg = resp.choices[0].message
         if not msg.tool_calls:
-            yield {"type": "report", "text": msg.content or ""}
+            if not (msg.content or "").strip():  # it used up its words thinking. A report is saved for everyone, so never an empty one
+                yield {"type": "error", "message": "The AI returned an empty report. Run it again."}
+                return
+            yield {"type": "report", "text": msg.content}
             return
 
         messages.append({"role": "assistant", "content": msg.content or "",

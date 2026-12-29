@@ -57,3 +57,15 @@ def test_missing_key(monkeypatch):
         return [e async for e in agent.research("TCS")]
 
     assert asyncio.run(run())[0]["type"] == "error"
+
+
+def test_an_empty_answer_is_an_error_so_it_is_never_saved(monkeypatch):
+    async def create(**_):
+        return _resp(ChatCompletionMessage(role="assistant", content=" "))
+    monkeypatch.setenv("GROQ_API_KEY", "test")
+    monkeypatch.setattr(agent, "AsyncGroq", lambda **_: SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+
+    async def run():
+        return [e["type"] async for e in agent.research("TCS")]
+
+    assert asyncio.run(run()) == ["error"]

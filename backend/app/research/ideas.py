@@ -20,7 +20,7 @@ from typing import AsyncIterator
 
 from groq import APIError, AsyncGroq
 
-from app.research.agent import AI_LIMITS, BUSY, NO_AI, TOOL_LIMIT, Rest, ai_failed
+from app.research.agent import AI_LIMITS, BUSY, MODEL, NO_AI, TOOL_LIMIT, Rest, ai_failed
 from app.research.tools import get_company_profile, get_market_breadth, get_news
 from app.screener import store
 
@@ -104,7 +104,7 @@ async def ideas(n: int = 8, market: str = "IN") -> AsyncIterator[dict]:
     breadth = await asyncio.to_thread(get_market_breadth, ".US" if market == "US" else "")
     try:
         resp = await AsyncGroq(api_key=key, **AI_LIMITS).chat.completions.create(
-            model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"), temperature=0.2, max_tokens=1500,
+            model=os.getenv("GROQ_MODEL", MODEL), temperature=0.2, max_tokens=1500,
             response_format={"type": "json_object"},
             messages=[{"role": "system", "content": SYSTEM},
                       {"role": "user", "content": json.dumps(

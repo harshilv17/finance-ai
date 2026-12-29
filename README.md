@@ -114,7 +114,7 @@ bun lib/rules.check.ts                       # filter rules, share links and CSV
 [deploy/README.md](deploy/README.md). `UNIVERSE=core` limits India to the 750 stocks of the Nifty Total Market, which
 is what fits a free database: all of both markets needs about 1.5 GB.
 You can also trigger a scan from the **Run scan** button.
-Config: `GROQ_API_KEY`, `GROQ_MODEL` (default `llama-3.3-70b-versatile`), `DATABASE_URL`
+Config: `GROQ_API_KEY`, `GROQ_MODEL` (default `openai/gpt-oss-120b`), `DATABASE_URL`
 (default `postgresql:///finance_ai`), `REDIS_URL` (default `redis://localhost:6379/0`).
 
 ## Algo trading
