@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "tsc --noEmit && bun lib/rules.check.ts && bun lib/net.check.ts && bun lib/screen.check.ts",
+    "check:browser": "node checks/browser.mjs",
     "deploy": "API_URL=https://api.finance.harshil.co opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview"
   },
@@ -26,6 +27,7 @@
     "@types/react-dom": "19.0.0",
     "autoprefixer": "10.4.20",
     "postcss": "8.4.49",
+    "puppeteer-core": "^26.3.0",
     "tailwindcss": "3.4.15",
     "typescript": "5.6.3",
     "wrangler": "^4"
