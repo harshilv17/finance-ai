@@ -165,3 +165,10 @@ def test_special_sessions_and_gaps_do_not_distort_strength():
     ranks = [by[f"S{i}"]["rsRankScore"] for i in range(10)]
     assert ranks == sorted(ranks) and None not in ranks
     assert min(b["all"]["sampleSize"] for b in breadth) >= 9
+
+
+def test_shape_keeps_the_outline():
+    up = engine.shape(pd.Series(np.arange(200.0)))
+    assert len(up) == 30 and up[0] == "0" and up[-1] == "X" and list(up) == sorted(up)
+    assert engine.shape(pd.Series([5.0] * 9)) == "D" * 9 and engine.shape(pd.Series([1.0])) == ""
+    assert not set(engine.shape(pd.Series(np.random.default_rng(0).normal(100, 9, 300)))) & set('"\\')  # needs no escaping in JSON

@@ -204,6 +204,46 @@ def _cross(fast: pd.Series, slow: pd.Series) -> tuple[str, int]:
     return {1.0: "bull", -1.0: "bear"}.get(last, "none"), min(run, 50)
 
 
+def stage2_rules(d: pd.DataFrame, w: pd.DataFrame) -> dict[str, bool]:
+    """The trend template as of the last bar of d and w. rsPositive is filled by the cross-sectional pass."""
+    last, close = d.iloc[-1], float(d.close.iloc[-1])
+    return {
+        "priceAboveSma150": bool(close > last.sma150),
+        "sma150Rising": bool(len(d) > 170 and d.sma150.iloc[-1] > d.sma150.iloc[-21]),
+        "ema50AboveEma200": bool(last.ema50 > last.ema200),
+        "ema200Rising": bool(len(d) > 220 and d.ema200.iloc[-1] > d.ema200.iloc[-21]),
+        "rsPositive": False,
+        # ours: last 13 weeks made a higher high AND a higher low than the 13 before.
+        "weeklyHigherHighLow": bool(len(w) >= 26 and w.high.iloc[-13:].max() > w.high.iloc[-26:-13].max()
+                                    and w.low.iloc[-13:].min() > w.low.iloc[-26:-13].min()),
+        "priceAboveWeeklyEma50": bool(close > w.ema50.iloc[-1]),
+    }
+
+
+def one_day_back(d: pd.DataFrame, w: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """d and w as they stood one session earlier: only the columns stage2_rules reads are kept right."""
+    prior = d.iloc[:-1]
+    weeks = d.index.to_period("W-FRI")
+    part = prior[weeks[:-1] == weeks[-1]]
+    if part.empty:  # the latest bar opened a new week
+        return prior, w.iloc[:-1]
+    w = w.iloc[-27:].copy()
+    before = w.ema50.iloc[-2] if len(w) > 1 else np.nan
+    w.loc[w.index[-1], ["high", "low", "ema50"]] = [part.high.max(), part.low.min(), before + (part.close.iloc[-1] - before) * 2 / 51]
+    return prior, w
+
+
+def shape(close: pd.Series, sessions: int = 90, points: int = 30) -> str:
+    """The last sessions as a tiny drawing: one character a point, "0" (lowest) to "X" (highest). 5,000 of these are
+    smaller than one photo."""
+    c = close.iloc[-sessions:].to_numpy()
+    if len(c) < 2:
+        return ""
+    c = c[np.unique(np.linspace(0, len(c) - 1, min(points, len(c))).round().astype(int))]
+    span = c.max() - c.min()
+    return "".join(chr(48 + int(round(x))) for x in ((c - c.min()) / span * 40 if span else np.full(len(c), 20)))
+
+
 def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 1e7) -> dict:
     """d/w: indicators() on daily/weekly bars. m: monthly bars. Latest-bar fields only."""
     c, h, l, o, v = d.close, d.high, d.low, d.open, d.volume
@@ -237,23 +277,11 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 
 
     # ours: base = bars [-50:-10]; breakout = a close above base high on >= 1.5x avg volume
     # within the last 10 bars, still holding above it today.
-    base, recent = d.iloc[-50:-10], d.iloc[-10:]
+    base, recent = d.iloc[-50:-10] if len(d) >= 50 else d.iloc[:0], d.iloc[-10:]
     base_high, base_low = (base.high.max(), base.low.min()) if len(base) else (np.nan, np.nan)
     hits = recent[(recent.close > base_high) & (recent.volume >= 1.5 * recent.volAvg)]
     breakout = bool(len(hits) and close > base_high)
     base_depth = (base_high - base_low) / base_high * 100 if base_high > 0 else None
-
-    stage2 = {
-        "priceAboveSma150": bool(close > last.sma150),
-        "sma150Rising": bool(len(d) > 170 and d.sma150.iloc[-1] > d.sma150.iloc[-21]),
-        "ema50AboveEma200": bool(last.ema50 > last.ema200),
-        "ema200Rising": bool(len(d) > 220 and d.ema200.iloc[-1] > d.ema200.iloc[-21]),
-        "rsPositive": False,  # filled by the cross-sectional pass
-        # ours: last 13 weeks made a higher high AND a higher low than the 13 before.
-        "weeklyHigherHighLow": bool(len(w) >= 26 and w.high.iloc[-13:].max() > w.high.iloc[-26:-13].max()
-                                    and w.low.iloc[-13:].min() > w.low.iloc[-26:-13].min()),
-        "priceAboveWeeklyEma50": bool(close > w.ema50.iloc[-1]),
-    }
 
     f_level, f_break = fractal_breakout(d)
     d_top, d_bottom, d_break = darvas(d)
@@ -271,7 +299,7 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 
 
     return {
         "candleDate": d.index[-1].date().isoformat(),
-        "candleCount": len(d),
+        "candleCount": len(d), "shape": shape(c),
         "currentClose": _f(close),
         "chg1d": _f(_pct(close, c.iloc[-2])),
         "chg1w": _f(_pct(close, c.iloc[-6])) if len(d) > 6 else None,
@@ -327,11 +355,14 @@ def symbol_row(d: pd.DataFrame, w: pd.DataFrame, m: pd.DataFrame, unit: float = 
         "accumulationDetails": acc,
         "accumulationScore": int(sum(acc_checks)),
         "accumulationPass": sum(acc_checks) >= 4,
-        "stage2Rules": stage2,
+        "stage2Rules": stage2_rules(d, w), "prevRules": stage2_rules(*one_day_back(d, w)),
     }
 
 
 # ---------- whole-universe pass ----------
+
+MIN_BARS = 5  # a new listing appears after its first week; what needs more history stays empty until it has it
+
 
 def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
                    universe: dict[str, dict], breadth_days: int = 260,
@@ -345,7 +376,7 @@ def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
     daily: dict[str, pd.DataFrame] = {}
     for sym, raw in frames.items():
         raw = raw.dropna(subset=["close"])
-        if len(raw) < 60:  # too new to say anything useful
+        if len(raw) < MIN_BARS:
             continue
         d = indicators(raw)
         w = indicators(resample(raw, "W-FRI"), emas=W_EMAS)
@@ -383,10 +414,13 @@ def build_snapshot(frames: dict[str, pd.DataFrame], index_close: pd.Series,
         delta = at(rank[20]) - at(rank[20], -16)
         row["rsRankTrend"] = "flat" if pd.isna(delta) or abs(delta) < 5 else ("up" if delta > 0 else "down")
         row["stage2Rules"]["rsPositive"] = bool((row["rs50"] or 0) > 0)
+        row["prevRules"]["rsPositive"] = bool((_f(at(rs[50], -2)) or 0) > 0)
         row["stage2Score"] = sum(row["stage2Rules"].values())
         row["stage2Pass"] = row["stage2Score"] == 7
 
-    return list(rows.values()), breadth(daily, closes, idx, universe, breadth_days)
+    # A stock this new is below every long average only because it has none, so it stays out of the market's share.
+    settled = {s: d for s, d in daily.items() if len(d) >= 60}
+    return list(rows.values()), breadth(settled, closes[list(settled)], idx, universe, breadth_days)
 
 
 def full_sessions(x: pd.DataFrame) -> pd.DataFrame:

@@ -21,6 +21,7 @@ from app.research.ideas import candidates, ideas
 from app.screener import engine as scr_engine
 from app.screener import job as scr_job
 from app.screener import store as scr_store
+from app.screener import tonight as scr_tonight
 from app.screener.markets import MARKETS, market_of
 
 MarketId = Literal["IN", "US"]
@@ -193,6 +194,26 @@ def scanner_snapshot(market: MarketId = "IN", first: bool = False, v: int | None
     id_, wire = found
     keep = "public, max-age=604800, immutable" if v == id_ and not first else "no-cache"
     return Response(wire, media_type="application/json", headers={"Content-Encoding": "gzip", "Cache-Control": keep})
+
+
+@app.get("/api/scanner/shapes")
+def scanner_shapes(market: MarketId = "IN", v: int | None = None) -> Response:
+    """{symbol: its last 90 sessions as a string}, see engine.shape. v: as for the snapshot."""
+    snap = scr_store.latest_snapshot(market)
+    if not snap:
+        raise HTTPException(status_code=404, detail="No snapshot yet")
+    r = _once(market, "shapes", build=lambda: {x["symbol"]: x["shape"] for x in snap["rows"] if x.get("shape")})
+    r.headers["Cache-Control"] = "public, max-age=604800, immutable" if v == snap["meta"]["id"] else "no-cache"
+    return r
+
+
+@app.get("/api/tonight")
+def tonight(market: MarketId = "IN") -> Response:
+    """What changed in the last session: breakouts, uptrends started and lost, and news for anyone's watchlist."""
+    snap = scr_store.latest_snapshot(market)
+    if not snap:
+        raise HTTPException(status_code=404, detail="No snapshot yet")
+    return _once(market, "tonight", build=lambda: scr_tonight.tonight(snap, market))
 
 
 _summaries: dict[tuple, bytes] = {}  # (scope, snapshot ids) -> response body
