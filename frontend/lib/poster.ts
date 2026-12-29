@@ -25,7 +25,10 @@ export function caption(d: TonightData, of: PosterOf): string {
 export async function poster(d: TonightData, of: PosterOf): Promise<Blob> {
   const css = getComputedStyle(document.documentElement);
   const display = css.getPropertyValue("--font-display"), body = css.getPropertyValue("--font-body");
-  await Promise.all([document.fonts.load(`800 90px ${display}`), document.fonts.load(`600 30px ${body}`)]);
+  // Only our own font, the first in the list. The second is Arial under another name, and asking for that is an error on
+  // Android and Linux, which do not have it. A picture in a plain font is still better than none.
+  const ready = (font: string, family: string) => document.fonts.load(`${font} ${family.split(",")[0]}`).catch(() => {});
+  await Promise.all([ready("800 90px", display), ready("600 30px", body)]);
   const c = Object.assign(document.createElement("canvas"), { width: W, height: H }), g = c.getContext("2d")!;
   const text = (s: string, x: number, y: number, font: string, fill = INK, align: CanvasTextAlign = "left", max?: number) => {
     Object.assign(g, { font, fillStyle: fill, textAlign: align });
