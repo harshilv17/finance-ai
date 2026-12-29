@@ -15,12 +15,14 @@ import inspect
 import json
 import logging
 import os
+import time
 from typing import AsyncIterator
 
 from groq import APIError, AsyncGroq, RateLimitError
 
 from app.research.tools import SCHEMAS, TOOLS
 
+MODEL = "openai/gpt-oss-120b"  # unless GROQ_MODEL is set. Groq shuts models down: console.groq.com/docs/deprecations
 NO_AI = "The AI writer is not switched on for this site yet."  # GROQ_API_KEY is not set
 AI_LIMITS = {"timeout": 45, "max_retries": 1}  # seconds per attempt, for the Groq client
 TOOL_LIMIT = 25  # seconds for one data source; the report is written without a source that is slower
@@ -46,10 +48,31 @@ missing, say so. No buy/sell/target-price calls. Under 450 words. End with "Not 
 """
 
 
+BUSY = "The AI service is busy. Wait a minute, then try again."
+
+
+class Rest:
+    """After 3 failures in a row, leave the AI alone for a minute. People get an answer at once instead of each
+    waiting out the full time limit, and the service gets a chance to recover."""
+    fails, until = 0, 0.0
+
+    @classmethod
+    def note(cls, ok: bool) -> None:
+        cls.fails = 0 if ok else cls.fails + 1
+        if cls.fails >= 3:
+            cls.fails, cls.until = 0, time.monotonic() + 60
+            logging.getLogger("research").error("AI failed 3 times in a row; pausing it for a minute")
+
+    @classmethod
+    def now(cls) -> bool:
+        return time.monotonic() < cls.until
+
+
 def ai_failed(e: APIError) -> dict:
     """The event a visitor sees. The real reason goes to the log only."""
+    Rest.note(ok=False)
     logging.getLogger("research").warning("groq: %s: %s", type(e).__name__, e)
-    return {"type": "error", "message": "The AI service is busy. Wait a minute, then try again." if isinstance(e, RateLimitError)
+    return {"type": "error", "message": BUSY if isinstance(e, RateLimitError)
             else "The AI service did not answer. Try again in a minute."}
 
 
@@ -74,8 +97,11 @@ async def research(symbol: str) -> AsyncIterator[dict]:
     if not key:
         yield {"type": "error", "message": NO_AI}
         return
+    if Rest.now():
+        yield {"type": "error", "message": BUSY}
+        return
     client = AsyncGroq(api_key=key, **AI_LIMITS)
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.getenv("GROQ_MODEL", MODEL)
     messages: list[dict] = [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Research {symbol} ({'US' if symbol.endswith('.US') else 'BSE' if symbol.endswith('.BO') else 'NSE'})."},
@@ -91,9 +117,13 @@ async def research(symbol: str) -> AsyncIterator[dict]:
         except APIError as e:
             yield ai_failed(e)
             return
+        Rest.note(ok=True)
         msg = resp.choices[0].message
         if not msg.tool_calls:
-            yield {"type": "report", "text": msg.content or ""}
+            if not (msg.content or "").strip():  # it used up its words thinking. A report is saved for everyone, so never an empty one
+                yield {"type": "error", "message": "The AI returned an empty report. Run it again."}
+                return
+            yield {"type": "report", "text": msg.content}
             return
 
         messages.append({"role": "assistant", "content": msg.content or "",
