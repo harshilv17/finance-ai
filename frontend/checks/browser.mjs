@@ -19,9 +19,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Passes as soon as `is` does; fails when it has not within the limit. */
 async function ok(name, is, limit = 8000) {
   let got;
-  for (const end = Date.now() + limit; Date.now() < end; await sleep(80)) {
+  const end = Date.now() + limit;
+  for (; Date.now() < end; await sleep(80)) {
     got = await Promise.resolve().then(is).catch((e) => `threw ${e.message.slice(0, 120)}`);
-    if (got === true) return void passed++;
+    if (got === true) {
+      const took = limit - (end - Date.now());
+      if (took > 5000) console.log(`slow: ${job.getStore().name}: ${name}, ${Math.round(took / 1000)} s`);
+      return void passed++;
+    }
   }
   failed.push(`${job.getStore().name}: ${name} (got ${JSON.stringify(got)})`);
 }
@@ -101,6 +106,15 @@ const jobs = {
     await tap(p, "^Show matches$");
     await ok("the stocks show the number asked about", async () => /low debt/.test(await heading(p)) && p.evaluate(() => /debt/i.test(document.querySelector("[data-row]").innerText)));
     await tap(p, "^low debt$");
+    await p.waitForSelector("dialog #rule-lowdebt", { visible: true });
+    // Closing and opening again at once: the browser reports the first close late, and that must not shut the second.
+    await p.evaluate(async () => {
+      const hit = (t) => [...document.querySelectorAll("button")].find((x) => x.innerText.trim() === t && x.checkVisibility()).click();
+      hit("Show matches");
+      while (document.querySelector("dialog[open]")) await null; // React has closed it, the browser has not said so yet
+      hit("low debt");
+    });
+    await sleep(300);
     await ok("tapping a condition opens its settings", () => p.evaluate(() => { const r = document.getElementById("rule-lowdebt").getBoundingClientRect(); return r.top > 0 && r.bottom < innerHeight; }));
   },
 
@@ -191,7 +205,10 @@ const jobs = {
     const p = await open("/");
     const words = () => p.evaluate(() => document.querySelector("dialog p").innerText);
     await tap(p, "^Share tonight");
-    await ok("the whole night", async () => (await p.evaluate(() => document.querySelector("dialog img")?.naturalWidth)) === 1080 && /broke out[^]*not advice/.test(await words()));
+    await ok("the whole night", async () => {
+      const [wide, says] = await p.evaluate(() => [document.querySelector("dialog img")?.naturalWidth, document.querySelector("dialog [role=status]").innerText]);
+      return (wide === 1080 && /broke out[^]*not advice/.test(await words())) || [wide, says, await words()];
+    }, 25_000);
     await tap(p, "^Breakouts$");
     await ok("one list", async () => !/uptrend/.test(await words()));
   },

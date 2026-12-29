@@ -42,7 +42,7 @@ export function Dialog({ open, onClose, title, side, top, children }: {
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={() => ref.current?.open || onClose()} // arrives late: by then the dialog may be open again
       onClick={(e) => e.target === ref.current && onClose()}
       aria-label={title}
       className={`bg-panel text-paper border border-border p-0 backdrop:bg-black/60 ${
