@@ -21,6 +21,8 @@ Watchlists, notes, setups and column choices live in the browser. A private sync
 
 Stack: FastAPI · pandas · PostgreSQL · Redis · yfinance · Groq (Llama 3.3 70B, tool calling) · Next.js 15 · Tailwind · Recharts · Lightweight Charts
 
+- **Tonight** (`/`): what changed in the last session, and nothing else. Breakouts, uptrends started and lost, and news on
+  your watchlists, each with the rule that turned and a drawing of the line it crossed (`app/screener/tonight.py`).
 - **Idea engine** (`/ideas`): finds stocks. Scores every stock in the latest scan (`setup_score`
   in `app/research/ideas.py`), takes the top 8, pulls fundamentals and news for each, and has the
   LLM rank up to 5 against market breadth. Symbols the model invents are dropped.
